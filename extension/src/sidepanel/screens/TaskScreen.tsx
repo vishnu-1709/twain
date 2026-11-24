@@ -197,6 +197,8 @@ export function TaskScreen(props: TaskScreenProps) {
           onApprove={(id) => controller.approve(id)}
           onSkip={(id) => controller.skip(id)}
           onUnskip={(id) => controller.unskip(id)}
+          onConfirm={(id) => controller.confirmAmbiguous(id)}
+          onUseAlternative={(id) => controller.useAlternative(id)}
           {...(state.phase === 'review' ? { onFill: () => void controller.fill() } : {})}
           canFill={fillable}
         >

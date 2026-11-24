@@ -291,10 +291,16 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   agent's actions; EVAL.md has a "Naive mode" column. Mock runs record `simulated`.
 - Tests: `naiveLive.test.ts` (7).
 
+## Fix — document values first for ROLE, ORG, DATE, AMOUNT (done)
+- With a document as the source (chain), the controller extracts these types from the document
+  locally (field-label hints) and prefers them over vault values. If the vault has a different
+  value, the row is `ambiguous` with an alternative; it is not filled until the user picks
+  Confirm or "Use vault value". Same value or no vault value: no marker.
+- Review card: "Ambiguous: confirm. The document and your vault both have a value." + buttons.
+- Eval: "approve all" also confirms ambiguous rows. THREAT_MODEL known limits updated.
+- Tests: `docPreferred.test.ts` (6); chain test updated (College ambiguous → vault value).
+
 ## Next (queued, not started)
-- Fix 2: when a document is a task source, prefer document values for ROLE, ORG, DATE, AMOUNT;
-  "Ambiguous: confirm" marker in the review card when vault and document both apply; tests;
-  THREAT_MODEL known limits.
 - Side-panel redesign (two layers with a remembered "Show details" toggle, Inter everywhere,
   mono only in tag chips, 4-step progress line, dismissible attack banner, review list with
   toggles, privacy card with a human sentence, masked values "Only on this laptop", 360–420px),

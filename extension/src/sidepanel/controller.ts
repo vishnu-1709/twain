@@ -9,7 +9,7 @@ import { planTask } from '../ai/planner';
 import { extractValues, findPrivateSpans, typeFields } from '../ai/reader';
 import { AuditLog, countLeaks, type AuditTask } from '../core/audit';
 import { looksLikeInstruction as instructionLike, stripInjections } from '@twain/core';
-import { maskValue } from '@twain/core';
+import { maskValue, sensitivityOfField } from '@twain/core';
 import { PlaceholderMap } from '@twain/core';
 import { classifyRequest, templatePlans } from '../core/planTemplates';
 import { detectSpans, knownValueSpans, mergeSpans } from '@twain/core';
@@ -66,7 +66,18 @@ export interface TimelineStep {
   note?: string;
 }
 
-export type RowStatus = 'ready' | 'needs_approval' | 'approved' | 'skipped' | 'missing' | 'never_fill' | 'blocked' | 'filled' | 'failed';
+export type RowStatus = 'ready' | 'needs_approval' | 'approved' | 'ambiguous' | 'skipped' | 'missing' | 'never_fill' | 'blocked' | 'filled' | 'failed';
+
+/** With a document as the source, these come from the document first (vault is the alternative). */
+export const DOC_PREFERRED: readonly FieldType[] = ['ROLE', 'ORG', 'DATE', 'AMOUNT'];
+
+export interface Alternative {
+  value: string;
+  display: string;
+  source: string;
+  origin: string;
+  sensitivity: Sensitivity;
+}
 
 export interface ReviewRow {
   fieldId: string;
@@ -81,6 +92,8 @@ export interface ReviewRow {
   kind?: 'value' | 'draft';
   held?: LabeledValue[];
   inferenceSource?: InferenceSource;
+  /** Another value that could also apply (document vs vault). The user must confirm. */
+  alternative?: Alternative;
 }
 
 export interface CloudEntry {
@@ -529,7 +542,9 @@ export class TaskController {
 
     // ---- Review
     st.notes.push(...questions);
-    if (taskType === 'fill_form') st.review = buildReview(descriptors, fields, fills);
+    let alternatives: Record<string, Alternative> = {};
+    if (taskType === 'fill_form' && content) alternatives = await this.preferDocument(descriptors, fields, fills, content, map, ai);
+    if (taskType === 'fill_form') st.review = buildReview(descriptors, fields, fills, alternatives);
     if (summary) {
       st.summary = { text: summary.text, held: summary.held, source: summary.source };
       if (taskType === 'extract_tasks') st.tasks = parseTaskLines(summary.text, { origin: content?.origin ?? '', title: content?.title ?? '' });
@@ -587,6 +602,66 @@ export class TaskController {
   unskip(fieldId: string): void {
     const row = this.state?.review.find((r) => r.fieldId === fieldId);
     if (!row || row.status !== 'skipped') return;
+    row.status = row.sensitivity === 'HIGH' ? 'needs_approval' : 'ready';
+    this.emit();
+  }
+
+  /**
+   * When a document is the source, ROLE, ORG, DATE and AMOUNT fields take the document's value
+   * first. If the vault also has a (different) value, the row is marked ambiguous.
+   */
+  private async preferDocument(
+    descriptors: FieldDescriptor[],
+    fields: TypedField[],
+    fills: ProposedFill[],
+    content: { source: ContentSource; raw: string; origin: string; title: string },
+    map: PlaceholderMap,
+    ai: AiContext,
+  ): Promise<Record<string, Alternative>> {
+    const targets = fields.filter((f) => DOC_PREFERRED.includes(f.type));
+    if (!targets.length) return {};
+    const hints: Record<string, string[]> = {};
+    for (const f of targets) (hints[f.type] ??= []).push(descriptors.find((d) => d.id === f.id)?.label ?? '');
+    const want = [...new Set(targets.map((f) => f.type))];
+    const docValues = (await extractValues(content.raw, want, { source: content.source, origin: content.origin }, map, ai, hints)).values;
+    const out: Record<string, Alternative> = {};
+    for (const f of targets) {
+      const doc = docValues.find((v) => v.fieldType === f.type);
+      const vaultRaw = this.deps.vault()?.isLocked === false ? this.deps.vault()!.get(f.type) : undefined;
+      const i = fills.findIndex((x) => x.fieldId === f.id);
+      const current = i >= 0 ? fills[i]! : null;
+      if (doc) {
+        const docFill: ProposedFill = {
+          fieldId: f.id, fieldType: f.type, kind: 'value', value: doc.raw, display: maskValue(doc.raw, doc.sensitivity), tag: doc.tag,
+          valueType: doc.type, sensitivity: doc.sensitivity, source: content.source, origin: content.origin, needsApproval: doc.sensitivity === 'HIGH', held: [],
+        };
+        if (i >= 0) fills[i] = docFill;
+        else fills.push(docFill);
+        if (vaultRaw && vaultRaw.trim().toLowerCase() !== doc.raw.trim().toLowerCase()) {
+          out[f.id] = { value: vaultRaw, display: maskValue(vaultRaw, sensitivityOfField(f.type)), source: 'vault', origin: 'vault', sensitivity: sensitivityOfField(f.type) };
+        }
+      }
+      // Nothing in the document: the current value (vault or none) stays; no ambiguity.
+      void current;
+    }
+    return out;
+  }
+
+  /** Keep the shown value for an ambiguous row. */
+  confirmAmbiguous(fieldId: string): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row || row.status !== 'ambiguous') return;
+    row.status = row.sensitivity === 'HIGH' ? 'needs_approval' : 'ready';
+    this.emit();
+  }
+
+  /** Swap an ambiguous row to its alternative (e.g. the vault value) and confirm it. */
+  useAlternative(fieldId: string): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row?.alternative || row.status !== 'ambiguous') return;
+    const alt = row.alternative;
+    row.alternative = { value: row.value ?? '', display: row.display, source: row.source ?? '', origin: row.origin ?? '', sensitivity: row.sensitivity };
+    Object.assign(row, { value: alt.value, display: alt.display, source: alt.source, origin: alt.origin, sensitivity: alt.sensitivity });
     row.status = row.sensitivity === 'HIGH' ? 'needs_approval' : 'ready';
     this.emit();
   }
@@ -756,7 +831,7 @@ function safeOrigin(url: string): string {
   }
 }
 
-export function buildReview(descriptors: FieldDescriptor[], fields: TypedField[], fills: ProposedFill[]): ReviewRow[] {
+export function buildReview(descriptors: FieldDescriptor[], fields: TypedField[], fills: ProposedFill[], alternatives: Record<string, Alternative> = {}): ReviewRow[] {
   const byId = new Map(fills.map((f) => [f.fieldId, f]));
   return descriptors.map((d) => {
     const typed = fields.find((f) => f.id === d.id);
@@ -770,7 +845,8 @@ export function buildReview(descriptors: FieldDescriptor[], fields: TypedField[]
       fieldId: d.id,
       label,
       fieldType,
-      status: f.needsApproval ? 'needs_approval' : 'ready',
+      status: alternatives[d.id] ? 'ambiguous' : f.needsApproval ? 'needs_approval' : 'ready',
+      ...(alternatives[d.id] ? { alternative: alternatives[d.id] } : {}),
       display: f.display,
       value: f.value,
       sensitivity: f.sensitivity,

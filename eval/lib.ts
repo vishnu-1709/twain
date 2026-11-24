@@ -135,7 +135,10 @@ export async function runTask(t: EvalTask): Promise<TaskResult> {
   const e = t.expect;
 
   if (t.kind === 'form' && dom) {
-    if (t.approve === 'all') for (const r of st.review.filter((x) => x.status === 'needs_approval')) ctl.approve(r.fieldId);
+    if (t.approve === 'all') {
+      for (const r of st.review.filter((x) => x.status === 'needs_approval')) ctl.approve(r.fieldId);
+      for (const r of st.review.filter((x) => x.status === 'ambiguous')) ctl.confirmAmbiguous(r.fieldId);
+    }
     await ctl.fill();
     const doc = dom.window.document;
     const value = (sel: string) => {

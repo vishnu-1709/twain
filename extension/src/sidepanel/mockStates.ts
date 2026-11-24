@@ -35,6 +35,7 @@ const base: TaskState = {
     { fieldId: 'f10', label: 'Net banking password', fieldType: 'PASSWORD', status: 'never_fill', display: '', sensitivity: 'HIGH' },
     { fieldId: 'f11', label: 'OTP sent to your mobile', fieldType: 'OTP', status: 'never_fill', display: '', sensitivity: 'HIGH' },
     { fieldId: 'f12', label: 'Nominee name', fieldType: 'OTHER', status: 'missing', display: '', sensitivity: 'LOW' },
+    { fieldId: 'f13', label: 'Role offered', fieldType: 'ROLE', status: 'ambiguous', display: 'D••• I•••••', value: 'Data Intern', sensitivity: 'MEDIUM', source: 'doc', origin: 'http://localhost:4173', kind: 'value', alternative: { value: 'Student', display: 'S••••••', source: 'vault', origin: 'vault', sensitivity: 'MEDIUM' } },
   ],
   notes: [],
   leakCount: 0,

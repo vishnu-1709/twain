@@ -87,9 +87,12 @@ from a content script for its own origin.
 - **Languages.** Only English is treated as on-device-readable until M0 confirms more. Other
   scripts stop and ask; continuing uses rules only (names may not be caught).
 - **Same person, different spellings** get different tags ("Asha Raman" vs "A. Raman").
-- **Label ambiguity.** Field typing is by label. A vault value can land in a field with a
-  similar type but different meaning (for example vault role "Student" into "Role offered").
-  The review card shows every value before filling; nothing is filled without the user.
+- **Label ambiguity.** Field typing is by label. When a document is the task source, ROLE, ORG,
+  DATE and AMOUNT fields take the document's value first (an offer letter's role, not the
+  vault's "Student"); if the vault also has a different value the review card marks the row
+  "Ambiguous: confirm" and it stays empty until the user confirms or switches. Without a
+  document, a vault value can still land in a field with a similar type but different meaning
+  (vault role "Student" into "Role offered"); the review card shows every value first.
 - **Passphrase loss.** Without the passphrase or the recovery code the vault cannot be opened.
   There is no server-side recovery by design.
 - **Gmail DOM changes.** Selectors are best-effort with a text fallback; the demo inbox mirrors

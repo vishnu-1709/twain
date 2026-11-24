@@ -159,6 +159,8 @@ function statusText(r: ReviewRow): string {
   switch (r.status) {
     case 'never_fill':
       return copy.review.neverFill;
+    case 'ambiguous':
+      return copy.review.ambiguous;
     case 'blocked':
       return copy.review.blockedLabel;
     case 'missing':
@@ -183,6 +185,8 @@ export function ReviewCard({
   onApprove,
   onSkip,
   onUnskip,
+  onConfirm,
+  onUseAlternative,
   onFill,
   canFill,
   children,
@@ -191,6 +195,8 @@ export function ReviewCard({
   onApprove: (id: string) => void;
   onSkip: (id: string) => void;
   onUnskip: (id: string) => void;
+  onConfirm?: (id: string) => void;
+  onUseAlternative?: (id: string) => void;
   onFill?: () => void;
   canFill: boolean;
   children?: ComponentChildren;
@@ -215,7 +221,7 @@ export function ReviewCard({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const cls = r.status === 'never_fill' || r.status === 'missing' || r.status === 'blocked' ? 'never' : r.status === 'needs_approval' ? 'pending' : r.status === 'skipped' ? 'never' : 'changed';
+            const cls = r.status === 'never_fill' || r.status === 'missing' || r.status === 'blocked' ? 'never' : r.status === 'needs_approval' || r.status === 'ambiguous' ? 'pending' : r.status === 'skipped' ? 'never' : 'changed';
             return (
               <tr class={cls} key={r.fieldId} data-field={r.fieldId} data-status={r.status}>
                 <td>
@@ -229,6 +235,17 @@ export function ReviewCard({
                   {r.inferenceSource ? <Badge source={r.inferenceSource} /> : null}
                 </td>
                 <td>
+                  {r.status === 'ambiguous' && r.alternative ? (
+                    <>
+                      <button class="btn small" onClick={() => onConfirm?.(r.fieldId)} data-testid={`confirm-${r.fieldId}`}>
+                        {copy.review.confirm}
+                      </button>
+                      <button class="btn small link" onClick={() => onUseAlternative?.(r.fieldId)} data-testid={`alt-${r.fieldId}`}>
+                        {copy.review.useAlternative(r.alternative.source === 'vault' ? 'vault' : 'document')}
+                      </button>
+                      <div class="muted">{copy.review.alternativeIs(r.alternative.display)}</div>
+                    </>
+                  ) : null}
                   {r.status === 'needs_approval' ? (
                     <button class="btn small" onClick={() => onApprove(r.fieldId)} data-testid={`approve-${r.fieldId}`}>
                       {copy.review.approve}

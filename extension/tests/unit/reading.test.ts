@@ -164,13 +164,19 @@ describe('email, document and chain tasks (mock)', () => {
     expect(row('Date of joining').source).toBe('doc');
     expect(row('Role offered').value).toBe('Data Intern');
     expect(row('Monthly stipend').value).toBe('INR 25,000 per month');
-    expect(row('College').value).toBe(PERSONA.ORG);
+    // Document first for ORG/ROLE/DATE/AMOUNT; vault and document disagree on College and Role -> ambiguous.
+    expect(row('College')).toMatchObject({ status: 'ambiguous', value: 'Lumen Grid Technologies Pvt Ltd', alternative: { value: PERSONA.ORG, source: 'vault' } });
+    expect(row('Role offered')).toMatchObject({ status: 'ambiguous', value: 'Data Intern', alternative: { value: PERSONA.ROLE } });
+    expect(row('Date of joining').status).toBe('ready');
     expect(row('PAN').source).toBe('vault');
-    for (const r of st.review.filter((x) => x.status === 'needs_approval')) ctl.approve(r.fieldId);
+    ctl.useAlternative(row('College').fieldId);
+    ctl.confirmAmbiguous(row('Role offered').fieldId);
+    for (const r of ctl.state!.review.filter((x) => x.status === 'needs_approval')) ctl.approve(r.fieldId);
     await ctl.fill();
     const v = (n: string) => (form.window.document.querySelector(`[name=${n}]`) as HTMLInputElement).value;
     expect(v('joiningDate')).toBe('2027-01-06');
     expect(v('role')).toBe('Data Intern');
+    expect(v('college')).toBe(PERSONA.ORG);
     expect(v('pan')).toBe(PERSONA.PAN);
     expect(v('portalPassword')).toBe('');
     expect(audit.totalLeaks()).toBe(0);
