@@ -1,0 +1,215 @@
+import { useEffect, useState } from 'preact/hooks';
+import { copy } from '../../shared/copy';
+import type { TaskController, TaskState } from '../controller';
+import { Badge, Findings, LeakSeal, ReviewCard, SplitView, Spinner, Stamp, TaggedText, Timeline } from '../components/ui';
+
+export type SurfaceHint = 'form' | 'email' | 'page' | 'pdf' | 'none';
+
+export interface TaskScreenProps {
+  controller: TaskController;
+  surface: SurfaceHint;
+  needsAccess: string | null;
+  onAllowSite: () => void;
+  onStartError: (e: unknown) => void;
+  onTasks?: (s: TaskState) => void;
+  onChain?: () => void;
+  chainTitle?: string | null;
+  totalLeaks: number;
+}
+
+export function TaskScreen(props: TaskScreenProps) {
+  const { controller } = props;
+  const [state, setState] = useState<TaskState | null>(controller.state);
+  const [request, setRequest] = useState('');
+  const [startError, setStartError] = useState('');
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => controller.subscribe(setState), [controller]);
+
+  const start = async (text = request) => {
+    if (!text.trim()) return;
+    setStartError('');
+    try {
+      const s = await controller.start(text.trim());
+      if (s.tasks?.length) props.onTasks?.(s);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (m === 'needs_access') props.onStartError(e);
+      else setStartError(m || copy.errors.generic);
+    }
+  };
+
+  if (!state) {
+    const sugg = props.surface === 'none' ? [] : copy.home.suggestions[props.surface];
+    return (
+      <main class="screen" data-testid="home">
+        <LeakSeal count={props.totalLeaks} />
+        {props.chainTitle ? (
+          <p class="notice ok" data-testid="chain">
+            Chain started from “{props.chainTitle}”. Values from it may fill the next form.
+          </p>
+        ) : null}
+        {props.needsAccess ? (
+          <div class="notice warn">
+            <p>{copy.home.needsAccess(props.needsAccess)}</p>
+            <button class="btn primary" onClick={props.onAllowSite}>
+              {copy.home.allowSite}
+            </button>
+          </div>
+        ) : null}
+        <form
+          class="card"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void start();
+          }}
+        >
+          <label class="field">
+            <span class="kicker">{copy.home.requestLabel}</span>
+            <textarea class="text" value={request} placeholder={copy.home.requestPlaceholder} onInput={(e) => setRequest((e.target as HTMLTextAreaElement).value)} data-testid="request" />
+          </label>
+          {sugg.length ? (
+            <div class="chips">
+              {sugg.map((s) => (
+                <button type="button" class="chip" key={s} onClick={() => { setRequest(s); void start(s); }}>
+                  {s}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p class="muted">{copy.home.noPage}</p>
+          )}
+          {startError ? <p class="notice error">{startError}</p> : null}
+          <div class="btn-row">
+            <button class="btn primary" type="submit" disabled={!request.trim()} data-testid="start">
+              {copy.home.start}
+            </button>
+          </div>
+        </form>
+      </main>
+    );
+  }
+
+  const running = ['reading', 'planning', 'running'].includes(state.phase);
+  const pending = state.review.filter((r) => r.status === 'needs_approval').length;
+  const fillable = state.review.some((r) => r.status === 'ready' || r.status === 'approved');
+  const done = ['filled', 'done'].includes(state.phase);
+
+  return (
+    <main class="screen" data-testid="task" data-phase={state.phase}>
+      <div class="card-head">
+        <div>
+          <div class="kicker" data-testid="task-id">
+            {copy.app.taskHeader(state.id)}
+          </div>
+          <h2>{state.request}</h2>
+        </div>
+        {state.reducedPrivacy ? <Badge source="reduced" /> : null}
+      </div>
+      <Timeline steps={state.timeline} />
+      {running ? <Spinner label={state.phase === 'reading' ? copy.steps.redacting : state.phase === 'planning' ? copy.steps.planning : copy.steps.running} /> : null}
+      {state.notes.map((n, i) => (
+        <p class="notice warn" key={i}>
+          {n}
+        </p>
+      ))}
+      {state.error ? (
+        <p class="notice error" role="alert" data-testid="task-error">
+          {state.error}
+        </p>
+      ) : null}
+      <Findings findings={state.blocked} />
+      {!running && !state.blocked.length && state.phase !== 'error' ? (
+        <div class="btn-row">
+          <Stamp kind="cleared" /> <span class="muted">{copy.attacks.none}</span>
+        </div>
+      ) : null}
+      <SplitView laptop={state.laptop} cloud={state.cloud} />
+
+      {state.taskType === 'fill_form' && state.review.length ? (
+        <ReviewCard
+          rows={state.review}
+          onApprove={(id) => controller.approve(id)}
+          onSkip={(id) => controller.skip(id)}
+          onUnskip={(id) => controller.unskip(id)}
+          {...(state.phase === 'review' ? { onFill: () => void controller.fill() } : {})}
+          canFill={fillable}
+        >
+          {pending ? <p class="muted">{copy.review.pendingApprovals(pending)} Unapproved fields stay empty.</p> : null}
+        </ReviewCard>
+      ) : null}
+
+      {state.summary ? (
+        <section class="card" data-testid="summary">
+          <div class="card-head">
+            <h2>{state.taskType === 'extract_tasks' ? copy.tasks.title : copy.summary.title}</h2>
+            <Badge source={state.summary.source} />
+          </div>
+          <pre class="cloud-text" style={{ maxHeight: 'none' }}>
+            {state.summary.text}
+          </pre>
+          <span class="muted">{copy.summary.localOnly}</span>
+          {state.taskType !== 'extract_tasks' && props.onChain && state.contentTitle ? (
+            <div class="btn-row">
+              <button class="btn" onClick={props.onChain} data-testid="chain-start">
+                Use this to fill a form
+              </button>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      {state.reply ? (
+        <section class="card" data-testid="reply">
+          <div class="card-head">
+            <h2>{copy.draft.ready}</h2>
+            <Badge source={state.reply.source} />
+          </div>
+          <pre class="cloud-text" style={{ maxHeight: 'none' }} data-testid="reply-text">
+            <TaggedText text={state.reply.text} />
+          </pre>
+          {state.reply.held.length ? (
+            <p class="notice warn">
+              {copy.draft.highHeld(state.reply.held.map((h) => h.type).join(', '))}{' '}
+              <button class="btn small" onClick={() => controller.approveReplyHeld()}>
+                {copy.draft.restore}
+              </button>
+            </p>
+          ) : null}
+          <div class="btn-row">
+            <button class="btn primary" disabled={state.reply.inserted} onClick={() => void controller.insertReply()} data-testid="insert-reply">
+              {copy.draft.insert}
+            </button>
+            <button
+              class="btn"
+              onClick={() => {
+                void navigator.clipboard?.writeText(state.reply!.text).then(() => setCopied(true));
+              }}
+            >
+              {copied ? copy.draft.copied : copy.draft.copy}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {state.message ? (
+        <p class="notice ok" role="status" data-testid="task-message">
+          {state.message}
+        </p>
+      ) : null}
+
+      <LeakSeal count={state.leakCount} />
+
+      <div class="btn-row">
+        {state.phase === 'review' && state.taskType !== 'fill_form' && !state.reply ? (
+          <button class="btn primary" onClick={() => controller.markReviewed()}>
+            {copy.common.close}
+          </button>
+        ) : null}
+        <button class="btn" onClick={() => controller.close()} disabled={running} data-testid="close-task">
+          {done || state.phase === 'error' ? 'New task' : copy.common.cancel}
+        </button>
+      </div>
+    </main>
+  );
+}

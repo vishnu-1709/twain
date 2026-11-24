@@ -1,34 +1,198 @@
-import { useEffect, useState } from 'preact/hooks';
-import { copy } from '../shared/copy';
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { createBackend } from '../ai/backend';
+import type { Availability } from '../ai/models';
+import { AuditLog } from '../core/audit';
 import { initFirebase, type FirebaseStatus } from '../firebase/init';
+import { copy } from '../shared/copy';
+import { PanelEventSchema } from '../shared/messages';
+import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
+import { chromeBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
+import { TaskController, type PageBridge } from './controller';
+import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
+import { SetupScreen, UnlockScreen, VaultScreen } from './screens/VaultScreens';
 
-function statusLine(s: FirebaseStatus | null): string {
-  if (!s) return copy.common.loading;
-  switch (s.state) {
-    case 'mock':
-      return copy.status.mock;
-    case 'not-configured':
-      return copy.status.notConfigured;
-    case 'ready':
-      return copy.status.ready;
-    case 'error':
-      return copy.status.firebaseError(s.message);
+type Tab = 'task' | 'vault';
+
+function statusLine(fb: FirebaseStatus | null, av: Availability | null): { text: string; warn: boolean } {
+  if (!fb || !av) return { text: copy.common.loading, warn: false };
+  if (fb.state === 'mock') {
+    if (!av.cloud) return { text: copy.status.offline, warn: true };
+    if (av.onDevice !== 'available') return { text: copy.status.noNano, warn: true };
+    return { text: copy.status.mock, warn: false };
   }
+  if (fb.state === 'not-configured') return { text: copy.status.notConfigured, warn: true };
+  if (fb.state === 'error') return { text: copy.status.firebaseError(fb.message), warn: true };
+  return { text: copy.status.ready, warn: false };
+}
+
+/** Bridge that resolves the target tab at the start of every task. */
+function lazyBridge(onTab: (t: TargetTab | null) => void): PageBridge {
+  let current: PageBridge | null = null;
+  const need = () => {
+    if (!current) throw new Error(copy.home.noPage);
+    return current;
+  };
+  return {
+    ping: async () => {
+      const tab = await resolveTargetTab();
+      onTab(tab);
+      if (!tab) throw new Error(copy.home.noPage);
+      current = chromeBridge(tab);
+      return current.ping();
+    },
+    discover: () => need().discover(),
+    fill: (f, k) => need().fill(f, k),
+    readPage: () => need().readPage(),
+    readEmail: () => need().readEmail(),
+    insertDraft: (t) => need().insertDraft(t),
+    readPdf: () => need().readPdf!(),
+  };
 }
 
 export function App() {
+  const store: KeyValueStore = useMemo(() => chromeStore(), []);
+  const backend = useMemo(() => createBackend(), []);
+  const audit = useMemo(() => new AuditLog(42), []);
   const [fb, setFb] = useState<FirebaseStatus | null>(null);
-  useEffect(() => {
-    initFirebase().then(setFb);
+  const [availability, setAvailability] = useState<Availability | null>(null);
+  const [vaultExists, setVaultExists] = useState<boolean | null>(null);
+  const [vault, setVault] = useState<Vault | null>(null);
+  const [tab, setTab] = useState<Tab>('task');
+  const [surface, setSurface] = useState<SurfaceHint>('none');
+  const [needsAccess, setNeedsAccess] = useState<string | null>(null);
+  const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
+  const [autoLock] = useState(15);
+  const [leaks, setLeaks] = useState(0);
+
+  const controller = useMemo(
+    () =>
+      new TaskController({
+        backend,
+        availability: () => backend.availability(),
+        bridge: lazyBridge(setTargetTab),
+        vault: () => vaultRef.current,
+        audit,
+        online: () => navigator.onLine,
+      }),
+    [backend, audit],
+  );
+
+  // Keep a ref-like holder so the controller always sees the current vault.
+  const vaultRef = useMemo(() => ({ current: null as Vault | null }), []);
+  vaultRef.current = vault;
+
+  useEffect(() => controller.subscribe(() => setLeaks(audit.totalLeaks())), [controller, audit]);
+
+  const refreshSurface = useCallback(async () => {
+    const t = await resolveTargetTab().catch(() => null);
+    setTargetTab(t);
+    if (!t) return setSurface('none');
+    if (isPdfUrl(t.url)) return setSurface('pdf');
+    if (t.origin === 'https://mail.google.com' || /\/demo\/inbox\//.test(t.url)) return setSurface('email');
+    try {
+      const r = (await chrome.tabs.sendMessage(t.id, { type: 'twain/ping' })) as { surface?: string } | undefined;
+      setSurface(r?.surface === 'form' ? 'form' : r?.surface === 'gmail' || r?.surface === 'demo-inbox' ? 'email' : 'page');
+    } catch {
+      setSurface('page');
+    }
   }, []);
+
+  useEffect(() => {
+    void initFirebase().then(setFb);
+    void backend.availability().then(setAvailability);
+    void Vault.exists(store).then(setVaultExists);
+    void refreshSurface();
+    backend.warmUp?.(() => undefined).catch(() => undefined);
+    const onNet = () => void backend.availability().then(setAvailability);
+    window.addEventListener('online', onNet);
+    window.addEventListener('offline', onNet);
+    const onMsg = (msg: unknown) => {
+      const ev = PanelEventSchema.safeParse(msg);
+      if (!ev.success) return;
+      if (ev.data.type === 'panel/lock') {
+        vaultRef.current?.lock();
+        setVault(null);
+        controller.close();
+      }
+      if (ev.data.type === 'panel/tabChanged') void refreshSurface();
+    };
+    chrome.runtime.onMessage.addListener(onMsg);
+    let last = 0;
+    const activity = () => {
+      if (Date.now() - last < 30_000) return;
+      last = Date.now();
+      chrome.runtime.sendMessage({ type: 'bg/activity' }).catch(() => undefined);
+    };
+    window.addEventListener('pointerdown', activity);
+    window.addEventListener('keydown', activity);
+    return () => {
+      window.removeEventListener('online', onNet);
+      window.removeEventListener('offline', onNet);
+      chrome.runtime.onMessage.removeListener(onMsg);
+      window.removeEventListener('pointerdown', activity);
+      window.removeEventListener('keydown', activity);
+    };
+  }, []);
+
+  const lock = () => {
+    vault?.lock();
+    setVault(null);
+    controller.close();
+  };
+
+  const line = statusLine(fb, availability);
+  let body;
+  if (vaultExists === null) body = <main class="screen">{copy.common.loading}</main>;
+  else if (!vaultExists && !vault)
+    body = (
+      <SetupScreen
+        store={store}
+        onReady={(v) => {
+          setVault(v);
+          setVaultExists(true);
+          setTab('vault');
+        }}
+      />
+    );
+  else if (!vault) body = <UnlockScreen store={store} onUnlock={setVault} />;
+  else if (tab === 'vault') body = <VaultScreen vault={vault} onLock={lock} autoLockMinutes={autoLock} />;
+  else
+    body = (
+      <TaskScreen
+        controller={controller}
+        surface={surface}
+        needsAccess={needsAccess}
+        totalLeaks={leaks}
+        onAllowSite={async () => {
+          if (!needsAccess) return;
+          const ok = await requestSiteAccess(needsAccess);
+          if (ok) setNeedsAccess(null);
+        }}
+        onStartError={() => setNeedsAccess(targetTab?.origin ?? null)}
+      />
+    );
+
   return (
-    <main data-testid="panel">
-      <header class="mono">{copy.app.taskHeader(1)}</header>
-      <h1>{copy.app.name}</h1>
-      <p>{copy.app.tagline}</p>
-      <p class="mono" data-testid="status">
-        {statusLine(fb)}
-      </p>
-    </main>
+    <div class="shell" data-testid="panel">
+      <header class="top">
+        <span class="brand">{copy.app.name}</span>
+        <span class="muted">{targetTab ? new URL(targetTab.url).host : copy.surfaces.none}</span>
+      </header>
+      <div class={`status-line${line.warn ? ' warn' : ''}`} data-testid="status" role="status">
+        {line.text}
+      </div>
+      <div>
+        {vault ? (
+          <nav class="tabs" role="tablist">
+            {(['task', 'vault'] as Tab[]).map((t) => (
+              <button role="tab" aria-selected={tab === t} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
+                {t === 'task' ? copy.nav.home : copy.nav.vault}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+        {body}
+      </div>
+    </div>
   );
 }

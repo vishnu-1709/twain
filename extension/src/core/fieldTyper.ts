@@ -46,7 +46,7 @@ const AUTOCOMPLETE: Record<string, FieldType> = {
 const RULES: [RegExp, FieldType][] = [
   [/\b(otp|one[\s-]?time[\s-]?(password|code|pin)|verification code|security pin)\b/, 'OTP'],
   [/\b(cvv|cvc|cvv2|card security code|security code)\b/, 'CVV'],
-  [/\b(card number|card no|credit card|debit card|card details|expiry|valid thru)\b/, 'CARD_NUMBER'],
+  [/\b((?<!(?:pan|aadhaar|aadhar|ration|voter id) )card (?:number|no)|credit card|debit card|card details|card expiry|valid thru)\b/, 'CARD_NUMBER'],
   [/\b(password|passcode|passwd|mpin|upi pin|atm pin|login pin)\b/, 'PASSWORD'],
   [/\b(nominee|father|mother|spouse|guardian|parent|emergency|reference|referee|witness|manager)\b/, 'OTHER'],
   [/\b(account holder|holder'?s? name|name as per|name on)\b/, 'FULL_NAME'],
@@ -68,17 +68,17 @@ const RULES: [RegExp, FieldType][] = [
   [/\b(state|province|union territory)\b/, 'STATE'],
   [/\b(country|nationality)\b/, 'COUNTRY'],
   [/\b(address|street|house|flat|locality|residence)\b/, 'ADDRESS_LINE'],
-  [/\b(role|designation|position|job title|title|department)\b/, 'ROLE'],
+  [/\b(role|designation|position|job title|title|department|occupation|profession)\b/, 'ROLE'],
   [/\b(amount|salary|stipend|ctc|fee|income|rent)\b/, 'AMOUNT'],
   [/\b(url|website|linkedin|github|portfolio|link)\b/, 'URL'],
   [/\b(date|joining|start(ing)? on|from|until)\b/, 'DATE'],
   [/\b(why|describe|statement|essay|about yourself|motivation|cover letter|tell us|explain|in your own words|purpose)\b/, 'ESSAY'],
 ];
 
-const ESSAY_RE = /\b(why|describe|statement|essay|about yourself|motivation|cover letter|tell us|explain|in your own words|purpose)\b/;
+const ESSAY_RE = /\b(reason|why|describe|statement|essay|about yourself|motivation|cover letter|tell us|explain|in your own words|purpose)\b/;
 
 function clean(s: string | undefined): string {
-  return (s ?? '').toLowerCase().replace(/[_*:]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return (s ?? '').toLowerCase().replace(/[_*:()[\]]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function typeField(h: FieldHints): FieldType {

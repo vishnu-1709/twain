@@ -1,0 +1,613 @@
+// Task controller: one task at a time. Read (local) -> redact -> plan (tags only) -> run
+// (local) -> review -> user fills/inserts. Holds the placeholder map in memory and wipes it
+// when the task closes. No DOM, no chrome.* here: the page is reached through PageBridge.
+import type { AiContext } from '../ai/context';
+import { draftText } from '../ai/drafter';
+import type { Availability, ModelBackend } from '../ai/models';
+import { planTask } from '../ai/planner';
+import { extractValues, findPrivateSpans, typeFields } from '../ai/reader';
+import { AuditLog, countLeaks, type AuditTask } from '../core/audit';
+import { stripInjections } from '../core/detector';
+import { maskValue } from '../core/mask';
+import { PlaceholderMap } from '../core/placeholders';
+import { classifyRequest, templatePlans } from '../core/planTemplates';
+import { detectSpans } from '../core/redactor';
+import { releaseHeld, runPlan, type DraftOutput, type ProposedFill, type RunnerAdapters } from '../core/runner';
+import { truncate, normaliseWhitespace, MAX_CONTENT_CHARS } from '../core/text';
+import { parseTaskLines, type TaskItem } from '../core/tasks';
+import {
+  FIELD_TO_TAG,
+  isNeverFill,
+  type ContentSource,
+  type FieldType,
+  type InferenceSource,
+  type LabeledValue,
+  type Plan,
+  type Sensitivity,
+  type TagType,
+  type TaskType,
+  type TypedField,
+} from '../core/types';
+import { copy } from '../shared/copy';
+import type { DiscoverResponse, DomFinding, FieldDescriptor, FillItem, FillResult, ReadEmailResponse, ReadPageResponse } from '../shared/messages';
+import type { Vault } from '../vault/vault';
+
+export type SurfaceKind = 'gmail' | 'demo-inbox' | 'form' | 'page' | 'pdf';
+
+export interface PageBridge {
+  ping(): Promise<{ surface: SurfaceKind; url: string }>;
+  discover(): Promise<DiscoverResponse>;
+  fill(fills: FillItem[], pageKey: string): Promise<{ ok: boolean; results: FillResult[]; error?: string }>;
+  readPage(): Promise<ReadPageResponse>;
+  readEmail(): Promise<ReadEmailResponse>;
+  insertDraft(text: string): Promise<{ ok: boolean; error?: string }>;
+  /** PDF text for the current tab (panel fetches and parses). */
+  readPdf?(): Promise<{ text: string; origin: string; name: string }>;
+}
+
+/** Content carried from an earlier task into a chain the user started (F4). */
+export interface ChainSource {
+  source: ContentSource;
+  raw: string;
+  origin: string;
+  title: string;
+}
+
+export type StepKey = 'read' | 'plan' | 'fill' | 'review' | 'draft';
+export interface TimelineStep {
+  key: StepKey;
+  status: 'pending' | 'active' | 'done' | 'error' | 'skipped';
+  source?: InferenceSource;
+  ms?: number;
+  note?: string;
+}
+
+export type RowStatus = 'ready' | 'needs_approval' | 'approved' | 'skipped' | 'missing' | 'never_fill' | 'filled' | 'failed';
+
+export interface ReviewRow {
+  fieldId: string;
+  label: string;
+  fieldType: FieldType;
+  status: RowStatus;
+  display: string;
+  value?: string;
+  sensitivity: Sensitivity;
+  source?: string;
+  origin?: string;
+  kind?: 'value' | 'draft';
+  held?: LabeledValue[];
+  inferenceSource?: InferenceSource;
+}
+
+export interface CloudEntry {
+  job: string;
+  mode: string;
+  source: InferenceSource;
+  text: string;
+}
+
+export interface LaptopEntry {
+  tag: string;
+  type: TagType;
+  masked: string;
+  sensitivity: Sensitivity;
+}
+
+export type Phase = 'idle' | 'reading' | 'planning' | 'running' | 'review' | 'filled' | 'done' | 'error' | 'cancelled';
+
+export interface TaskState {
+  id: number;
+  request: string;
+  redactedRequest: string;
+  taskType: TaskType;
+  surface: SurfaceKind;
+  phase: Phase;
+  timeline: TimelineStep[];
+  laptop: LaptopEntry[];
+  cloud: CloudEntry[];
+  blocked: DomFinding[];
+  review: ReviewRow[];
+  summary?: { text: string; held: LabeledValue[]; source: InferenceSource };
+  reply?: { text: string; held: LabeledValue[]; tagged: string; source: InferenceSource; inserted?: boolean };
+  tasks?: TaskItem[];
+  notes: string[];
+  leakCount: number;
+  reducedPrivacy: boolean;
+  error?: string;
+  message?: string;
+  contentTitle?: string;
+  contentOrigin?: string;
+  chain?: boolean;
+}
+
+export interface ControllerDeps {
+  backend: ModelBackend;
+  availability: () => Promise<Availability>;
+  bridge: PageBridge;
+  vault: () => Vault | null;
+  audit: AuditLog;
+  now?: () => number;
+  online?: () => boolean;
+}
+
+const FALLBACK_NOTES: Record<string, string> = {
+  offline: copy.status.offline,
+  quota: copy.status.quota,
+  timeout: copy.status.timeout,
+};
+
+function emptyTimeline(taskType: TaskType): TimelineStep[] {
+  const keys: StepKey[] = taskType === 'fill_form' ? ['read', 'plan', 'fill', 'review'] : ['read', 'plan', 'draft', 'review'];
+  return keys.map((key) => ({ key, status: 'pending' }));
+}
+
+export class TaskController {
+  state: TaskState | null = null;
+  private map: PlaceholderMap | null = null;
+  private auditTask: AuditTask | null = null;
+  private pageKey = '';
+  private listeners = new Set<(s: TaskState | null) => void>();
+  private chainSource: ChainSource | null = null;
+  private lastContent: ChainSource | null = null;
+  private now: () => number;
+
+  constructor(private deps: ControllerDeps) {
+    this.now = deps.now ?? (() => Date.now());
+  }
+
+  subscribe(fn: (s: TaskState | null) => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    const snapshot = this.state ? structuredClone(this.state) : null;
+    for (const l of this.listeners) l(snapshot);
+  }
+
+  private starting = false;
+
+  get busy(): boolean {
+    return this.starting || Boolean(this.state && ['reading', 'planning', 'running'].includes(this.state.phase));
+  }
+
+  /** Start a chain: the content just read becomes a source for the next task (user action). */
+  startChain(): ChainSource | null {
+    if (!this.lastContent) return null;
+    this.chainSource = this.lastContent;
+    return this.chainSource;
+  }
+
+  get chain(): ChainSource | null {
+    return this.chainSource;
+  }
+
+  clearChain(): void {
+    this.chainSource = null;
+  }
+
+  private step(key: StepKey, patch: Partial<TimelineStep>): void {
+    const s = this.state?.timeline.find((t) => t.key === key);
+    if (s) Object.assign(s, patch);
+    this.emit();
+  }
+
+  private vaultValues(): string[] {
+    const v = this.deps.vault();
+    if (!v || v.isLocked) return [];
+    return Object.values(v.entries()).filter((x): x is string => Boolean(x));
+  }
+
+  private aiContext(availability: Availability): AiContext {
+    const map = this.map!;
+    return {
+      backend: this.deps.backend,
+      availability,
+      rawValues: () => [...map.rawValues(), ...this.vaultValues()],
+      now: this.now,
+      onAttempt: (a) => {
+        if (!this.auditTask || !this.state) return;
+        const entry = this.deps.audit.record(this.auditTask, { at: this.now(), job: a.job, mode: a.mode, source: a.source, ms: a.ms, ok: a.ok, payload: a.payload, ...(a.note ? { note: a.note } : {}) });
+        if (entry.cloudCapable) this.state.cloud.push({ job: a.job, mode: a.mode, source: a.source, text: a.payload });
+      },
+    };
+  }
+
+  private refreshLaptop(): void {
+    if (!this.state || !this.map) return;
+    this.state.laptop = this.map.values().map((v) => ({ tag: v.tag, type: v.type, masked: maskValue(v.raw, v.sensitivity), sensitivity: v.sensitivity }));
+    this.state.leakCount = this.auditTask ? countLeaks(this.auditTask.calls, [...this.map.rawValues(), ...this.vaultValues()]) : 0;
+  }
+
+  async start(request: string): Promise<TaskState> {
+    if (this.busy) throw new Error(copy.errors.busy);
+    this.starting = true;
+    try {
+      return await this.startInner(request);
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private async startInner(request: string): Promise<TaskState> {
+    this.close();
+    const map = new PlaceholderMap();
+    this.map = map;
+    const taskType = classifyRequest(request);
+    const redactedRequest = map.redact(request, detectSpans(request), { source: 'user', origin: 'user' });
+    const availability = await this.deps.availability();
+    const reducedPrivacy = availability.onDevice !== 'available';
+    this.auditTask = this.deps.audit.start({ request: redactedRequest, taskType, surface: '', at: this.now() });
+    this.state = {
+      id: this.auditTask.id,
+      request,
+      redactedRequest,
+      taskType,
+      surface: 'page',
+      phase: 'reading',
+      timeline: emptyTimeline(taskType),
+      laptop: [],
+      cloud: [],
+      blocked: [],
+      review: [],
+      notes: reducedPrivacy ? [copy.status.noNano] : [],
+      leakCount: 0,
+      reducedPrivacy,
+      chain: Boolean(this.chainSource),
+    };
+    if (this.deps.online && !this.deps.online()) this.state.notes.push(copy.status.offline);
+    this.emit();
+    const ai = this.aiContext(availability);
+    try {
+      await this.run(taskType, ai);
+    } catch (e) {
+      this.fail(e);
+    }
+    this.refreshLaptop();
+    this.emit();
+    return structuredClone(this.state);
+  }
+
+  private fail(e: unknown): void {
+    if (!this.state) return;
+    this.state.phase = 'error';
+    this.state.error = e instanceof Error && e.message ? e.message : copy.errors.generic;
+    for (const t of this.state.timeline) if (t.status === 'active') t.status = 'error';
+    if (this.auditTask && this.map) this.deps.audit.finish(this.auditTask, `error: ${this.state.error}`, [...this.map.rawValues(), ...this.vaultValues()], this.now());
+  }
+
+  private async run(taskType: TaskType, ai: AiContext): Promise<void> {
+    const st = this.state!;
+    const map = this.map!;
+    const t0 = this.now();
+    this.step('read', { status: 'active' });
+    const ping = await this.deps.bridge.ping();
+    st.surface = ping.surface;
+    if (this.auditTask) this.auditTask.surface = ping.surface;
+    const targetOrigin = safeOrigin(ping.url);
+
+    // ---- Read (local only)
+    let descriptors: FieldDescriptor[] = [];
+    let content: { source: ContentSource; raw: string; origin: string; title: string } | null = null;
+    if (taskType === 'fill_form') {
+      const d = await this.deps.bridge.discover();
+      descriptors = d.fields;
+      this.pageKey = d.pageKey;
+      st.blocked.push(...d.findings);
+      if (d.skippedFrames) st.notes.push(copy.errors.crossOriginFrame(d.skippedFrames));
+      if (!descriptors.length) throw new Error(copy.errors.noForm);
+      if (this.chainSource) content = { ...this.chainSource };
+    } else {
+      content = await this.readContent(st.surface);
+    }
+
+    let redacted: { source: ContentSource; text: string; origin: string } | null = null;
+    if (content) {
+      // Hidden-instruction check on visible text; DOM-hidden text was already dropped by the content script.
+      const { clean, removed } = stripInjections(content.raw);
+      for (const r of removed) st.blocked.push({ kind: 'text_pattern', snippet: r.slice(0, 400), where: content.source });
+      const tr = truncate(normaliseWhitespace(clean), MAX_CONTENT_CHARS);
+      if (tr.truncated) st.notes.push(copy.errors.tooLong(MAX_CONTENT_CHARS));
+      content = { ...content, raw: tr.text };
+      const spans = await findPrivateSpans(content.raw, ai);
+      redacted = { source: content.source, origin: content.origin, text: map.redact(content.raw, spans.spans, { source: content.source, origin: content.origin }) };
+      st.contentTitle = content.title;
+      st.contentOrigin = content.origin;
+      this.lastContent = { source: content.source, raw: content.raw, origin: content.origin, title: content.title };
+      this.step('read', { source: spans.source });
+    }
+
+    let fields: TypedField[] = [];
+    if (descriptors.length) {
+      const typed = await typeFields(descriptors, map, { origin: targetOrigin }, ai);
+      fields = typed.fields;
+      this.step('read', { source: typed.source });
+    }
+    this.step('read', { status: 'done', ms: this.now() - t0 });
+    this.refreshLaptop();
+
+    // ---- Plan (tags + typed fields only)
+    st.phase = 'planning';
+    this.step('plan', { status: 'active' });
+    const t1 = this.now();
+    const vault = this.deps.vault();
+    const vaultTypes = vault && !vault.isLocked ? vault.types() : [];
+    if (taskType === 'fill_form' && (!vault || vault.isLocked)) st.notes.push(copy.errors.vaultLocked);
+    const contentSource = content?.source;
+    const planned = await planTask(
+      {
+        request: st.redactedRequest,
+        taskType,
+        fields,
+        tags: map.tagList(),
+        vaultTypes,
+        ...(contentSource ? { contentSource } : {}),
+      },
+      ai,
+    );
+    if (planned.fallback && FALLBACK_NOTES[planned.fallback]) st.notes.push(FALLBACK_NOTES[planned.fallback]!);
+    this.step('plan', { status: 'done', source: planned.source, ms: this.now() - t1 });
+
+    // ---- Run (local)
+    st.phase = 'running';
+    const runKey: StepKey = taskType === 'fill_form' ? 'fill' : 'draft';
+    this.step(runKey, { status: 'active' });
+    const t2 = this.now();
+    let draftSource: InferenceSource | undefined;
+    const adapters: RunnerAdapters = {
+      content: (s) => (redacted && redacted.source === s ? { redacted: redacted.text, origin: redacted.origin } : null),
+      extract: async (s, want) => {
+        if (!content || content.source !== s) return [];
+        const r = await extractValues(content.raw, want, { source: s, origin: content.origin }, map, ai);
+        return r.values;
+      },
+      vault: (ft) => {
+        const v = this.deps.vault();
+        if (!v || v.isLocked) return null;
+        const raw = v.get(ft);
+        const tag = FIELD_TO_TAG[ft];
+        if (!raw || !tag) return null;
+        return map.assign({ type: tag, raw, source: 'vault', origin: 'vault', fieldType: ft });
+      },
+      draft: async (req) => {
+        const r = await draftText(req, ai);
+        draftSource = r.source;
+        if (r.fallback && FALLBACK_NOTES[r.fallback]) st.notes.push(FALLBACK_NOTES[r.fallback]!);
+        return { text: r.text, source: r.source };
+      },
+    };
+    const runCtx = {
+      map,
+      fields,
+      targetOrigin,
+      userStartedChain: Boolean(this.chainSource),
+      contentOrigins: content ? { [content.source]: content.origin } : {},
+      now: this.now,
+    };
+    const fills: ProposedFill[] = [];
+    let summary: DraftOutput | undefined;
+    let reply: DraftOutput | undefined;
+    const questions: string[] = [];
+    for (let i = 0; i < planned.plans.length; i++) {
+      let out = await runPlan(planned.plans[i], runCtx, adapters);
+      if (!out.ok) {
+        st.notes.push(copy.errors.planRejected(out.rejection ?? 'policy'));
+        const group = fieldsForPlan(planned.plans[i]!, fields);
+        const fallback = templatePlans({
+          taskType,
+          request: st.redactedRequest,
+          fields: group.length ? group : fields,
+          vaultTypes,
+          tags: map.tagList(),
+          ...(contentSource ? { contentSource } : {}),
+        });
+        for (const p of fallback) {
+          out = await runPlan(p, runCtx, adapters);
+          if (!out.ok) throw new Error(copy.errors.planRejected(out.rejection ?? 'policy'));
+          fills.push(...out.fills);
+          summary ??= out.summary;
+          reply ??= out.reply;
+          questions.push(...out.questions);
+        }
+        continue;
+      }
+      fills.push(...out.fills);
+      summary ??= out.summary;
+      reply ??= out.reply;
+      questions.push(...out.questions);
+    }
+    this.step(runKey, { status: 'done', ms: this.now() - t2, ...(draftSource ? { source: draftSource } : {}) });
+
+    // ---- Review
+    st.notes.push(...questions);
+    if (taskType === 'fill_form') st.review = buildReview(descriptors, fields, fills);
+    if (summary) {
+      st.summary = { text: summary.text, held: summary.held, source: summary.source };
+      if (taskType === 'extract_tasks') st.tasks = parseTaskLines(summary.text, { origin: content?.origin ?? '', title: content?.title ?? '' });
+    }
+    if (reply) st.reply = { text: reply.text, held: reply.held, tagged: reply.tagged, source: reply.source };
+    st.phase = 'review';
+    this.step('review', { status: 'active' });
+    this.refreshLaptop();
+    if (this.auditTask) this.auditTask.blocked = st.blocked.map((b) => ({ kind: b.kind, snippet: b.snippet }));
+  }
+
+  private async readContent(surface: SurfaceKind): Promise<{ source: ContentSource; raw: string; origin: string; title: string }> {
+    const st = this.state!;
+    if (surface === 'gmail' || surface === 'demo-inbox') {
+      const r = await this.deps.bridge.readEmail();
+      if (!r.ok) throw new Error(copy.errors.noEmail);
+      st.blocked.push(...r.findings);
+      return { source: 'email', raw: `Subject: ${r.subject}\nFrom: ${r.sender}\n\n${r.body}`, origin: r.origin, title: r.subject };
+    }
+    if (surface === 'pdf' && this.deps.bridge.readPdf) {
+      const r = await this.deps.bridge.readPdf();
+      if (!r.text.trim()) throw new Error(copy.errors.pdfFailed);
+      return { source: 'doc', raw: r.text, origin: r.origin, title: r.name };
+    }
+    const r = await this.deps.bridge.readPage();
+    st.blocked.push(...r.findings);
+    if (!r.text.trim()) throw new Error(copy.errors.noContent);
+    return { source: surface === 'pdf' ? 'doc' : 'page', raw: r.text, origin: r.origin, title: r.title };
+  }
+
+  // ---------- review actions
+
+  approve(fieldId: string): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row || row.status !== 'needs_approval' || !this.map) return;
+    if (row.kind === 'draft' && row.value) {
+      row.value = releaseHeld(this.map, row.value);
+      row.display = row.value;
+      row.held = [];
+    }
+    row.status = 'approved';
+    this.emit();
+  }
+
+  skip(fieldId: string): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row || !['ready', 'needs_approval', 'approved'].includes(row.status)) return;
+    row.status = 'skipped';
+    this.emit();
+  }
+
+  unskip(fieldId: string): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row || row.status !== 'skipped') return;
+    row.status = row.sensitivity === 'HIGH' ? 'needs_approval' : 'ready';
+    this.emit();
+  }
+
+  pendingApprovals(): number {
+    return this.state?.review.filter((r) => r.status === 'needs_approval').length ?? 0;
+  }
+
+  /** Write approved values into the page. The user submits the form. */
+  async fill(): Promise<FillResult[]> {
+    const st = this.state;
+    if (!st || st.phase !== 'review') return [];
+    const rows = st.review.filter((r) => (r.status === 'ready' || r.status === 'approved') && r.value !== undefined);
+    const res = await this.deps.bridge.fill(
+      rows.map((r) => ({ fieldId: r.fieldId, value: r.value! })),
+      this.pageKey,
+    );
+    if (!res.ok && res.error === 'page_changed') {
+      st.error = copy.errors.pageChanged;
+      st.phase = 'error';
+      this.emit();
+      return [];
+    }
+    for (const r of res.results) {
+      const row = st.review.find((x) => x.fieldId === r.fieldId);
+      if (row) row.status = r.ok ? 'filled' : r.reason === 'never_fill' ? 'never_fill' : 'failed';
+    }
+    const filled = st.review.filter((r) => r.status === 'filled');
+    const highTypes = [...new Set(filled.filter((r) => r.sensitivity === 'HIGH').map((r) => r.fieldType))];
+    st.message = `${copy.review.filled(filled.length)}${highTypes.length ? ` ${copy.review.filledLocal(highTypes.join(', '))}` : ''}`;
+    st.phase = 'filled';
+    this.step('review', { status: 'done' });
+    this.finishAudit('filled');
+    return res.results;
+  }
+
+  approveReplyHeld(): void {
+    const st = this.state;
+    if (!st?.reply || !this.map) return;
+    st.reply.text = releaseHeld(this.map, st.reply.tagged);
+    st.reply.held = [];
+    this.emit();
+  }
+
+  async insertReply(text?: string): Promise<boolean> {
+    const st = this.state;
+    if (!st?.reply) return false;
+    const r = await this.deps.bridge.insertDraft(text ?? st.reply.text);
+    if (r.ok) {
+      st.reply.inserted = true;
+      st.message = copy.draft.inserted;
+      st.phase = 'done';
+      this.step('review', { status: 'done' });
+      this.finishAudit('draft inserted');
+    } else st.error = r.error ?? copy.errors.generic;
+    this.emit();
+    return r.ok;
+  }
+
+  markReviewed(): void {
+    if (!this.state || this.state.phase !== 'review') return;
+    this.state.phase = 'done';
+    this.step('review', { status: 'done' });
+    this.finishAudit('reviewed');
+  }
+
+  private finishAudit(outcome: string): void {
+    if (!this.auditTask || !this.map || this.auditTask.endedAt) return;
+    const leaks = this.deps.audit.finish(this.auditTask, outcome, [...this.map.rawValues(), ...this.vaultValues()], this.now());
+    if (this.state) this.state.leakCount = leaks;
+    this.emit();
+  }
+
+  /** Close the task: wipe the placeholder map (golden rule 8). */
+  close(): void {
+    if (this.state && !['filled', 'done', 'error', 'cancelled'].includes(this.state.phase)) {
+      this.state.phase = 'cancelled';
+      this.finishAudit('cancelled');
+    } else if (this.state) this.finishAudit(this.state.phase);
+    this.map?.wipe();
+    this.map = null;
+    this.auditTask = null;
+    this.pageKey = '';
+    this.state = null;
+    this.emit();
+  }
+
+  /** Raw values currently held (tests). */
+  get mapSize(): number {
+    return this.map?.size ?? 0;
+  }
+}
+
+function fieldsForPlan(plan: Plan, fields: TypedField[]): TypedField[] {
+  const ids = new Set<string>();
+  for (const s of plan.steps) {
+    if (s.tool === 'fill_field') ids.add(s.field);
+    if (s.tool === 'draft_text') ids.add(s.target);
+  }
+  return fields.filter((f) => ids.has(f.id));
+}
+
+function safeOrigin(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
+  }
+}
+
+export function buildReview(descriptors: FieldDescriptor[], fields: TypedField[], fills: ProposedFill[]): ReviewRow[] {
+  const byId = new Map(fills.map((f) => [f.fieldId, f]));
+  return descriptors.map((d) => {
+    const typed = fields.find((f) => f.id === d.id);
+    const fieldType: FieldType = typed?.type ?? 'OTHER';
+    const label = d.label || d.placeholder || d.name || d.id;
+    if (isNeverFill(fieldType)) return { fieldId: d.id, label, fieldType, status: 'never_fill', display: '', sensitivity: 'HIGH' };
+    const f = byId.get(d.id);
+    if (!f) return { fieldId: d.id, label, fieldType, status: 'missing', display: '', sensitivity: 'LOW' };
+    return {
+      fieldId: d.id,
+      label,
+      fieldType,
+      status: f.needsApproval ? 'needs_approval' : 'ready',
+      display: f.display,
+      value: f.value,
+      sensitivity: f.sensitivity,
+      source: f.source,
+      origin: f.origin,
+      kind: f.kind,
+      held: f.held,
+      ...(f.inferenceSource ? { inferenceSource: f.inferenceSource } : {}),
+    };
+  });
+}
+

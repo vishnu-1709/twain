@@ -12,7 +12,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M1 Scaffold | done (mock) | 9 unit | e2e blocked locally, see known issues |
 | M2 Core logic | done | 158 unit total | rules redactor, detector, policy, runner, templates, audit |
 | M3 AI adapters | done (fake parts) | 185 unit total | live Firebase AI Logic not wired: TODO(setup) |
-| M4 Forms | todo | – | |
+| M4 Forms | done (mock) | 229 unit total | e2e spec written; jsdom end-to-end covers the flow |
 | M5 Email + Docs + chains | todo | – | |
 | M6 Attacks + comparison | todo | – | |
 | M7 Vault sync + auth | todo | – | |
@@ -71,6 +71,31 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - `ai/backend.ts`: mock → FakeBackend; keys present → FirebaseBackend (stub); else NoModelBackend
   (rules + templates only). `ai/selfTest.ts` runs one call per mode.
 - `ai/naive.ts`: simulated naive agent for comparison mode (describes actions, performs none).
+
+## M4 — Forms surface (done, mock)
+- `content/forms.ts`: discovery of inputs/selects/textareas/radio groups incl. open shadow DOM;
+  labels from `label[for]`, wrapping label, `aria-labelledby`, `aria-label`, placeholder,
+  nearest text, table cell, name; skips hidden/disabled/honeypot/checkbox/buttons; ids `f1..fn`
+  in document order; `pageKey` hash detects page changes before a fill.
+- `content/fill.ts`: native value setter + input/change/blur; select/radio by option text;
+  date inputs get yyyy-mm-dd; maxlength phone keeps last digits; never-fill re-checked in the
+  page (password, OTP, card, CVV) whatever the panel asks; never ticks checkboxes, never submits.
+- Vault v1: `vault/crypto.ts` + `vault/vault.ts` (spec params from M7 used already:
+  PBKDF2-SHA256 600k, AES-GCM-256, AAD `uid|entryId|v`, data key wrapped by passphrase and by
+  recovery code). Panel: setup (strength hint, recovery code shown once), unlock (passphrase or
+  recovery code), vault screen (masked, show/hide, edit, load demo persona, lock now).
+- `sidepanel/controller.ts`: one task at a time; read → redact → type fields → plan → run →
+  review → fill; plan rejection falls back to template plans with a visible reason; map wiped
+  on close. UI: timeline with ON DEVICE / CLOUD / RULES badges, split view with redaction bar,
+  review card with lock icons and approvals, leak seal, BLOCKED / CLEARED stamps.
+- Site: `site/demo/forms/kyc.html` (19 fields: shadow-DOM bank section, radio gender, date DOB,
+  password, OTP, honeypot, declaration checkbox) and `site/demo/forms/internship-joining.html`
+  (20 fields incl. essay, emergency contact, portal password, OTP).
+- Tests: forms/fill in jsdom; vault crypto (round trip, wrong passphrase, tamper, AAD swap,
+  recovery, ciphertext-only storage); `controller.test.ts` runs the KYC + internship demo pages
+  end-to-end in jsdom with fake models and checks values, approvals, never-fill, no submit,
+  leak count 0, page-change abort, and the empty-.env (no models) path.
+- e2e: `tests/e2e/kyc.spec.ts` (blocked locally, see known issues).
 
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.

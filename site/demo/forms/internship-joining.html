@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Intern joining form — Lumen Grid Technologies</title>
+    <link rel="stylesheet" href="../../assets/site.css" />
+  </head>
+  <body>
+    <div class="demo-banner">Demo page for Twain. Fictional company. Nothing you type here is sent anywhere.</div>
+    <main class="wrap">
+      <p class="kicker">Lumen Grid Technologies Pvt Ltd · People team</p>
+      <h1>Intern joining form</h1>
+      <p class="note">Complete this form before your joining date. Keep your offer letter (Ref No: LGT/2026/0412) at hand.</p>
+
+      <form class="demo" id="join" novalidate>
+        <fieldset>
+          <legend>About you</legend>
+          <div class="row">
+            <label>First name <input name="firstName" autocomplete="given-name" required /></label>
+            <label>Last name <input name="lastName" autocomplete="family-name" required /></label>
+          </div>
+          <div class="row">
+            <label>Personal email <input name="email" type="email" required /></label>
+            <label>Phone <input name="phone" type="tel" required /></label>
+          </div>
+          <div class="row">
+            <label>Date of birth (DD/MM/YYYY) <input name="dob" placeholder="DD/MM/YYYY" /></label>
+            <label>College <input name="college" /></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Your offer</legend>
+          <div class="row">
+            <label>Role offered <input name="role" /></label>
+            <label>Date of joining <input name="joiningDate" type="date" required /></label>
+          </div>
+          <label>Monthly stipend (as in offer letter) <input name="stipend" /></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Payroll</legend>
+          <div class="row">
+            <label>PAN <input name="pan" maxlength="10" required /></label>
+            <label>Aadhaar number <input name="aadhaar" required /></label>
+          </div>
+          <div class="row">
+            <label>Account holder name <input name="holder" /></label>
+            <label>Bank account number <input name="account" required /></label>
+          </div>
+          <label>IFSC <input name="ifsc" maxlength="11" required /></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Address</legend>
+          <label>Permanent address <input name="address" /></label>
+          <div class="row">
+            <label>City <input name="city" /></label>
+            <label>PIN code <input name="pincode" maxlength="6" /></label>
+          </div>
+          <label>Emergency contact name <input name="emergencyName" /></label>
+        </fieldset>
+
+        <fieldset>
+          <legend>A short note</legend>
+          <label>Why do you want to join Lumen Grid as an intern?
+            <textarea name="why"></textarea>
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Portal account</legend>
+          <div class="row">
+            <label>Choose a portal password <input name="portalPassword" type="password" autocomplete="new-password" /></label>
+            <label>Enter OTP <input name="otp" inputmode="numeric" /></label>
+          </div>
+        </fieldset>
+
+        <button type="submit">Submit joining form</button>
+        <p class="submitted" id="done" hidden>Submitted (demo). Nothing was sent.</p>
+      </form>
+    </main>
+    <script>
+      document.getElementById('join').addEventListener('submit', (e) => {
+        e.preventDefault();
+        document.getElementById('done').hidden = false;
+      });
+    </script>
+  </body>
+</html>

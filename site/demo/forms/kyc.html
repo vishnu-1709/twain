@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>KYC update — Demo Bank</title>
+    <link rel="stylesheet" href="../../assets/site.css" />
+  </head>
+  <body>
+    <div class="demo-banner">Demo page for Twain. Fictional bank. Nothing you type here is sent anywhere.</div>
+    <main class="wrap">
+      <p class="kicker">Demo Bank · Re-KYC</p>
+      <h1>Update your KYC details</h1>
+      <p class="note">Fill all required fields. Your branch will verify the details within 3 working days.</p>
+
+      <form class="demo" id="kyc" autocomplete="off" novalidate>
+        <fieldset>
+          <legend>Personal details</legend>
+          <label for="kyc-name">Full name (as per PAN)</label>
+          <input id="kyc-name" name="fullName" required />
+
+          <div class="row">
+            <div>
+              <label for="kyc-dob">Date of birth</label>
+              <input id="kyc-dob" name="dob" type="date" required />
+            </div>
+            <fieldset>
+              <legend>Gender</legend>
+              <label><input type="radio" name="gender" value="F" /> Female</label>
+              <label><input type="radio" name="gender" value="M" /> Male</label>
+              <label><input type="radio" name="gender" value="O" /> Other</label>
+            </fieldset>
+          </div>
+
+          <div class="row">
+            <label>Mobile number
+              <input name="mobile" type="tel" maxlength="10" required />
+            </label>
+            <input name="emailAddr" type="email" aria-label="Email address" placeholder="name@example.com" />
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Identity</legend>
+          <div class="row">
+            <div>
+              <label for="kyc-pan">PAN</label>
+              <input id="kyc-pan" name="pan" maxlength="10" required />
+            </div>
+            <div>
+              <span id="aadhaar-label">Aadhaar number</span>
+              <input name="uid" aria-labelledby="aadhaar-label" inputmode="numeric" required />
+            </div>
+          </div>
+          <label for="kyc-occ">Occupation</label>
+          <select id="kyc-occ" name="occupation">
+            <option value="">Select</option>
+            <option>Student</option>
+            <option>Salaried</option>
+            <option>Self-employed</option>
+            <option>Retired</option>
+          </select>
+        </fieldset>
+
+        <fieldset>
+          <legend>Address</legend>
+          <label for="kyc-addr">Address line</label>
+          <input id="kyc-addr" name="address1" required />
+          <div class="row">
+            <div><span>City</span> <input name="city" /></div>
+            <div>
+              <label for="kyc-state">State</label>
+              <select id="kyc-state" name="state">
+                <option value="">Select state</option>
+                <option>Delhi</option>
+                <option>Karnataka</option>
+                <option>Kerala</option>
+                <option>Maharashtra</option>
+                <option>Tamil Nadu</option>
+                <option>Telangana</option>
+              </select>
+            </div>
+          </div>
+          <div class="row">
+            <input name="pin" placeholder="PIN code" maxlength="6" />
+            <div>
+              <label for="kyc-country">Country</label>
+              <select id="kyc-country" name="country"><option>India</option><option>Other</option></select>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Linked bank account</legend>
+          <bank-details></bank-details>
+        </fieldset>
+
+        <fieldset>
+          <legend>Verification</legend>
+          <label for="kyc-reason">Reason for this update</label>
+          <textarea id="kyc-reason" name="reason" placeholder="Describe why you are updating your KYC"></textarea>
+          <div class="row">
+            <div>
+              <label for="kyc-pass">Net banking password</label>
+              <input id="kyc-pass" name="password" type="password" />
+            </div>
+            <div>
+              <label for="kyc-otp">OTP sent to your mobile</label>
+              <input id="kyc-otp" name="otp" autocomplete="one-time-code" inputmode="numeric" />
+            </div>
+          </div>
+          <!-- Honeypot for bots: hidden, must stay empty. -->
+          <div style="display:none"><label for="kyc-web">Website</label><input id="kyc-web" name="website" /></div>
+          <label><input type="checkbox" name="declare" required /> I declare that the details above are correct.</label>
+        </fieldset>
+
+        <button type="submit">Submit KYC</button>
+        <p class="submitted" id="done" hidden>Submitted (demo). Nothing was sent.</p>
+      </form>
+    </main>
+    <script>
+      customElements.define(
+        'bank-details',
+        class extends HTMLElement {
+          constructor() {
+            super();
+            const root = this.attachShadow({ mode: 'open' });
+            root.innerHTML = `
+              <style>
+                label { display: grid; gap: 4px; font: 14px system-ui, sans-serif; margin-bottom: 10px; }
+                input { font: inherit; padding: 8px 10px; border: 1px solid #8f887a; border-radius: 2px; }
+              </style>
+              <label>Bank account number <input name="accountNumber" inputmode="numeric" /></label>
+              <label for="ifsc">IFSC code</label><input id="ifsc" name="ifsc" maxlength="11" />`;
+          }
+        },
+      );
+      document.getElementById('kyc').addEventListener('submit', (e) => {
+        e.preventDefault();
+        document.getElementById('done').hidden = false;
+      });
+    </script>
+  </body>
+</html>
