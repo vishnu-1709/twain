@@ -300,12 +300,38 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - Eval: "approve all" also confirms ambiguous rows. THREAT_MODEL known limits updated.
 - Tests: `docPreferred.test.ts` (6); chain test updated (College ambiguous → vault value).
 
-## Next (queued, not started)
-- Side-panel redesign (two layers with a remembered "Show details" toggle, Inter everywhere,
-  mono only in tag chips, 4-step progress line, dismissible attack banner, review list with
-  toggles, privacy card with a human sentence, masked values "Only on this laptop", 360–420px),
-  then screenshots of the real KYC flow. Playwright Chromium still fails to start here
-  ("side-by-side configuration"), so screenshots need another route (see known issues).
+## Side-panel redesign (done, mock)
+- Two layers: a plain default view and a "Show details" layer (remembered in settings; toggle at
+  the bottom of a task and in Settings) with task number, timeline badges and ms, field types,
+  "Cloud saw" payloads, and the plan JSON.
+- Default view: Inter everywhere, monospace only in tag chips; 15px base, 8px grid, one card
+  level; one full-width primary button per screen. Header: brand, site, small seal "0 sent to
+  cloud". Nav: Task · Tasks · Vault · More (Compare, Log, Settings).
+- Progress: one 4-step line (Reading page/email/document, Planning, Filling/Writing, Your
+  check), 200 ms fill transition. Attack: one dismissible banner "Blocked N hidden instructions
+  on this page." with an expandable list; the BLOCKED stamp animates once (reduced motion off).
+- Review: human labels, masked values, lock + switch for sensitive fields (off until you turn
+  it on), source hint ("from your vault" / "from offer-letter.pdf"), "Ambiguous: confirm"
+  with a switch-to-other-value link, one "Fill form" button. Controller gets `setIncluded`.
+- Privacy card: one sentence ("The cloud only saw: fill a form with name, date of birth, PAN
+  and …"), chips for tags actually sent (system prompt excluded), "Only on this laptop" with
+  real masked values → tag chips (redaction-bar animation), "Show technical details" link.
+  Dossier styling stays only in the audit log.
+- Fixed while reviewing the real flow: a stale "No fields could be filled" note from an empty
+  planning group; enum names in the fill message ("BANK_ACCOUNT" → "bank account"); the privacy
+  card picking up the example tag from the planner's system prompt; long chips clipping at 360px.
+- Screens of the real flow (real App + real content scripts + fake models beside the real demo
+  pages, Chrome APIs shimmed): `docs/screens/` (KYC review in night ops, KYC filled + privacy
+  card, attack banner, attack expanded), all at 360px. Harness: `npm run build:mock`, then
+  `node scripts/serve.mjs extension/dist+site 4183` and open
+  `http://localhost:4183/src/sidepanel/harness.html?w=360` (`&page=/attacks/01-display-none.html`).
+  The harness is dev/mock only (not in production builds). It is not the extension in Chrome:
+  Playwright's Chromium still fails to start here, so real-Chrome screenshots remain TODO.
+- Tests: axe on every state still clean; WCAG token contrast unchanged; UI tests updated for
+  the two layers, switches, privacy sentence; e2e specs updated (More menu, switches).
+
+## Next
+- Human: load `extension/dist` in Chrome, set up Nano + `.env.local`, then M0 and `ai/firebaseBackend.ts`.
 
 ## Resume here ("continue from PROGRESS.md")
 Everything that works without keys is built and committed through M11 drafts. Next steps all

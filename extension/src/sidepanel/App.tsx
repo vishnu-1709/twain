@@ -19,6 +19,7 @@ import { RADAR_DATA_KEY, RADAR_ENABLED_KEY, radarSummary, type RadarState, type 
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistedPlanCache } from './planCacheStore';
 import { StatusLine, statusFor } from './components/StatusLine';
+import { SealPill } from './components/flow';
 import { TaskController, type PageBridge, type StrictSetting } from './controller';
 import { readPdfFile } from './pdf';
 import { AuditScreen } from './screens/AuditScreen';
@@ -30,7 +31,8 @@ import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
 import { UnlockScreen, VaultScreen } from './screens/VaultScreens';
 
 type Tab = 'task' | 'tasks' | 'vault' | 'compare' | 'audit' | 'settings';
-const TABS: Tab[] = ['task', 'tasks', 'vault', 'compare', 'audit', 'settings'];
+const PRIMARY_TABS: Tab[] = ['task', 'tasks', 'vault'];
+const SECONDARY_TABS: Tab[] = ['compare', 'audit', 'settings'];
 const TAB_LABEL: Record<Tab, string> = {
   task: copy.nav.home,
   tasks: copy.nav.tasks,
@@ -92,6 +94,13 @@ export function App() {
   const [autoLock, setAutoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
   const [theme, setTheme] = useState<Theme>('system');
   const [strict, setStrict] = useState<StrictSetting>('auto');
+  const [details, setDetails] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const uiRef = useRef<{ theme: Theme; strict: StrictSetting; details: boolean }>({ theme: 'system', strict: 'auto', details: false });
+  const saveUi = (patch: Partial<{ theme: Theme; strict: StrictSetting; details: boolean }>) => {
+    uiRef.current = { ...uiRef.current, ...patch };
+    void chrome.storage.local.set({ ui: uiRef.current });
+  };
   const [radarOn, setRadarOn] = useState(false);
   const [radar, setRadar] = useState<RadarSummary | null>(null);
   const strictRef = useRef<StrictSetting>('auto');
@@ -190,7 +199,9 @@ export function App() {
     };
     chrome.storage.onChanged.addListener(onStorage);
     void chrome.storage.local.get(['ui', 'settings']).then((r) => {
-      const ui = r.ui as { theme?: Theme; strict?: StrictSetting } | undefined;
+      const ui = r.ui as { theme?: Theme; strict?: StrictSetting; details?: boolean } | undefined;
+      uiRef.current = { theme: ui?.theme ?? 'system', strict: ui?.strict ?? 'auto', details: Boolean(ui?.details) };
+      setDetails(uiRef.current.details);
       const t = ui?.theme ?? 'system';
       strictRef.current = ui?.strict ?? 'auto';
       setStrict(strictRef.current);
@@ -304,13 +315,13 @@ export function App() {
         onTheme={(t) => {
           setTheme(t);
           applyTheme(t);
-          void chrome.storage.local.set({ ui: { theme: t, strict: strictRef.current } });
+          saveUi({ theme: t });
         }}
         strict={strict}
         onStrict={(s) => {
           strictRef.current = s;
           setStrict(s);
-          void chrome.storage.local.set({ ui: { theme, strict: s } });
+          saveUi({ strict: s });
         }}
         autoLockMinutes={autoLock}
         onAutoLock={(m) => {
@@ -328,6 +339,11 @@ export function App() {
           });
         }}
         onSelfTest={() => runSelfTest(backend)}
+        details={details}
+        onDetails={(on) => {
+          setDetails(on);
+          saveUi({ details: on });
+        }}
         radarEnabled={radarOn}
         onRadar={(on) => void chrome.storage.local.set({ [RADAR_ENABLED_KEY]: on })}
         onClearRadar={() => void chrome.storage.local.remove(RADAR_DATA_KEY)}
@@ -348,6 +364,11 @@ export function App() {
         needsAccess={needsAccess}
         totalLeaks={leaks}
         radar={radar}
+        details={details}
+        onToggleDetails={() => {
+          setDetails(!details);
+          saveUi({ details: !details });
+        }}
         onAllowSite={async () => {
           if (!needsAccess) return;
           const ok = await requestSiteAccess(needsAccess);
@@ -380,15 +401,30 @@ export function App() {
   return (
     <div class="shell" data-testid="panel">
       <header class="top">
-        <span class="brand">{copy.app.name}</span>
-        <span class="muted">{targetTab ? new URL(targetTab.url).host : copy.surfaces.none}</span>
+        <div class="top-left">
+          <span class="brand">{copy.app.name}</span>
+          <span class="site">{targetTab ? new URL(targetTab.url).host : copy.surfaces.none}</span>
+        </div>
+        <SealPill count={leaks} />
       </header>
-      <StatusLine status={status} progress={progress} />
+      {status.tone !== 'ok' || details ? <StatusLine status={status} progress={progress} /> : null}
       <div>
         {vault ? (
-          <nav class="tabs" role="tablist" aria-label="Sections">
-            {TABS.map((t) => (
-              <button role="tab" aria-selected={tab === t} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
+          <nav class="tabs" aria-label="Sections">
+            {PRIMARY_TABS.map((t) => (
+              <button aria-current={tab === t ? 'page' : undefined} key={t} onClick={() => { setTab(t); setMoreOpen(false); }} data-testid={`tab-${t}`}>
+                {TAB_LABEL[t]}
+              </button>
+            ))}
+            <button class="more" aria-expanded={moreOpen || SECONDARY_TABS.includes(tab)} onClick={() => setMoreOpen(!moreOpen)} data-testid="tab-more">
+              {copy.flow.more}
+            </button>
+          </nav>
+        ) : null}
+        {vault && (moreOpen || SECONDARY_TABS.includes(tab)) ? (
+          <nav class="tabs secondary" aria-label="More sections">
+            {SECONDARY_TABS.map((t) => (
+              <button aria-current={tab === t ? 'page' : undefined} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
                 {TAB_LABEL[t]}
               </button>
             ))}

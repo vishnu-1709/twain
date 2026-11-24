@@ -49,12 +49,38 @@ describe('review card shows the right things', () => {
   it('locks on sensitive rows, approvals pending, never-fill explained, masked values only', () => {
     const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
     const text = root.textContent ?? '';
-    expect(root.querySelectorAll('svg.lock').length).toBeGreaterThanOrEqual(4);
-    expect(root.querySelectorAll('[data-testid^="approve-"]')).toHaveLength(2);
-    expect(text).toContain(copy.review.neverFill);
+    // Sensitive rows: lock icon + a switch that starts off.
+    expect(root.querySelectorAll('svg.lock').length).toBe(2);
+    expect(root.querySelector('[data-testid="toggle-f6"]')!.getAttribute('aria-checked')).toBe('false');
+    expect(root.querySelector('[data-testid="toggle-f1"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelectorAll('[role="switch"]').length).toBeGreaterThanOrEqual(4);
+    expect(text).toContain(copy.flow.youFill);
+    expect(text).toContain(copy.flow.fromVault);
+    expect(text).toContain(copy.flow.ambiguous);
     expect(text).toContain('••••••234K');
     expect(text).not.toContain(PERSONA.PAN);
+    // Default view: human labels, no enums, no task number, no ms, mono only in chips.
+    expect(text).not.toContain('FULL_NAME');
+    expect(text).not.toContain(copy.app.taskHeader(42));
+    expect(text).not.toMatch(/\d+ ms/);
+    expect(text).toContain(copy.flow.steps.read.form);
+    expect(root.querySelectorAll('[data-testid="fill"]')).toHaveLength(1);
+  });
+  it('details layer shows the technical view', () => {
+    const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} details />);
+    const text = root.textContent ?? '';
     expect(text).toContain(copy.app.taskHeader(42));
+    expect(text).toContain('FULL_NAME');
+    expect(text).toMatch(/\d+ ms/);
+    expect(root.querySelector('[data-testid="details"]')).not.toBeNull();
+  });
+  it('privacy card: human sentence, tag chips, masked values only on this laptop', () => {
+    const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
+    const privacy = root.querySelector('[data-testid="privacy"]')!;
+    expect(privacy.textContent).toMatch(/^The cloud only saw: fill a form with name, date of birth, PAN/);
+    expect(privacy.textContent).toContain(copy.flow.onlyHere);
+    expect(privacy.textContent).toContain('A••• R••••');
+    expect(privacy.querySelectorAll('.tag-chip').length).toBeGreaterThan(0);
   });
   it('blocked findings show the BLOCKED stamp; clean pages show CLEARED', () => {
     const blocked = mount(<TaskScreen controller={staticController(STATES['review-blocked']!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);

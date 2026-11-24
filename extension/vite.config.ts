@@ -21,7 +21,7 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       target: 'chrome139',
       // The states gallery is for design review; it is not shipped in production builds.
-      ...(mode === 'production' ? {} : { rollupOptions: { input: { gallery: resolve(__dirname, 'src/sidepanel/gallery.html') } } }),
+      ...(mode === 'production' ? {} : { rollupOptions: { input: { gallery: resolve(__dirname, 'src/sidepanel/gallery.html'), harness: resolve(__dirname, 'src/sidepanel/harness.html') } } }),
     },
     server: { port: 5174, strictPort: true, hmr: { port: 5174 } },
   };

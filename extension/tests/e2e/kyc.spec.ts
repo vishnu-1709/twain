@@ -25,11 +25,12 @@ test('fill the KYC demo end-to-end in mock mode', async ({ context, openPanel })
   await expect(panel.getByTestId('leak-count').first()).toHaveText('0');
   await expect(panel.locator('[data-status="never_fill"]')).toHaveCount(2);
 
-  // Approve everything except PAN.
-  for (const btn of await panel.locator('[data-testid^="approve-"]').all()) {
-    const row = btn.locator('xpath=ancestor::tr');
-    if ((await row.textContent())?.includes('PAN') && !(await row.textContent())?.includes('Full name')) continue;
-    await btn.click();
+  // Turn on every sensitive field except PAN.
+  for (const sw of await panel.locator('[role="switch"][aria-checked="false"]').all()) {
+    const row = sw.locator('xpath=ancestor::li');
+    const label = (await row.locator('.row-label').textContent()) ?? '';
+    if (label.trim() === 'PAN') continue;
+    await sw.click();
   }
   await panel.getByTestId('fill').click();
   await expect(panel.getByTestId('task-message')).toContainText('submit it yourself');

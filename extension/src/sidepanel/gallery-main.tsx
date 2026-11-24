@@ -7,6 +7,7 @@ import '@fontsource/jetbrains-mono/latin-700.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/app.css';
+import './styles/flow.css';
 import { Gallery } from './components/Gallery';
 
 const theme = new URLSearchParams(location.search).get('theme');

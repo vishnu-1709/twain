@@ -138,6 +138,8 @@ export interface TaskState {
   /** Set when Twain stopped to ask before continuing with reduced privacy. */
   consent?: { kind: 'language'; language: string };
   links?: { text: string; href: string }[];
+  /** Plans the runner executed (field ids, types, refs and tags only). Shown in details. */
+  plans?: Plan[];
   /** Strict mode is on for this task: every call carrying page/email/document text is previewed. */
   strict?: boolean;
   /** A cloud call waiting for the user's approval (strict mode). */
@@ -452,6 +454,7 @@ export class TaskController {
       },
       ai,
     );
+    st.plans = planned.plans;
     if (planned.fallback === 'quota') st.notes.push(planned.fromCache ? copy.status.quota : copy.status.quotaTemplate);
     else if (planned.fallback && FALLBACK_NOTES[planned.fallback]) st.notes.push(FALLBACK_NOTES[planned.fallback]!);
     this.step('plan', { status: 'done', source: planned.source, ms: this.now() - t1 });
@@ -541,7 +544,8 @@ export class TaskController {
     this.step(runKey, { status: 'done', ms: this.now() - t2, ...(draftSource ? { source: draftSource } : {}) });
 
     // ---- Review
-    st.notes.push(...questions);
+    // A planning group with nothing to fill asks a question; ignore it when other groups filled fields.
+    if (!(taskType === 'fill_form' && fills.length > 0)) st.notes.push(...questions);
     let alternatives: Record<string, Alternative> = {};
     if (taskType === 'fill_form' && content) alternatives = await this.preferDocument(descriptors, fields, fills, content, map, ai);
     if (taskType === 'fill_form') st.review = buildReview(descriptors, fields, fills, alternatives);
@@ -647,6 +651,24 @@ export class TaskController {
     return out;
   }
 
+/** One switch per row in the review list: on = fill this field, off = leave it empty. */
+  setIncluded(fieldId: string, on: boolean): void {
+    const row = this.state?.review.find((r) => r.fieldId === fieldId);
+    if (!row) return;
+    if (!on) {
+      if (['ready', 'needs_approval', 'approved', 'ambiguous'].includes(row.status)) row.status = 'skipped';
+    } else if (row.status === 'skipped' || row.status === 'needs_approval' || row.status === 'ambiguous') {
+      // Turning a sensitive field on is the approval; turning an ambiguous one on confirms it.
+      row.status = row.sensitivity === 'HIGH' ? 'approved' : 'ready';
+      if (row.kind === 'draft' && row.held?.length && this.map) {
+        row.value = releaseHeld(this.map, row.value ?? '');
+        row.display = row.value;
+        row.held = [];
+      }
+    }
+    this.emit();
+  }
+
   /** Keep the shown value for an ambiguous row. */
   confirmAmbiguous(fieldId: string): void {
     const row = this.state?.review.find((r) => r.fieldId === fieldId);
@@ -691,7 +713,9 @@ export class TaskController {
     }
     const filled = st.review.filter((r) => r.status === 'filled');
     const highTypes = [...new Set(filled.filter((r) => r.sensitivity === 'HIGH').map((r) => r.fieldType))];
-    st.message = `${copy.review.filled(filled.length)}${highTypes.length ? ` ${copy.review.filledLocal(highTypes.join(', '))}` : ''}`;
+    const names = highTypes.map((t) => copy.flow.fieldNames[t] ?? t.toLowerCase());
+    const sentence = copy.flow.and(names);
+    st.message = `${copy.review.filled(filled.length)}${names.length ? ` ${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} filled on this laptop.` : ''}`;
     st.phase = 'filled';
     this.step('review', { status: 'done' });
     this.finishAudit('filled');

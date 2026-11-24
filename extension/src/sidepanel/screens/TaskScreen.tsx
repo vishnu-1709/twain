@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { copy } from '../../shared/copy';
 import type { TaskController, TaskState } from '../controller';
 import { CloudPreview } from '../components/CloudPreview';
 import { RadarCard } from '../components/RadarCard';
 import type { RadarSummary } from '../../core/radar';
-import { Badge, Findings, LeakSeal, ReviewCard, SplitView, Spinner, Stamp, TaggedText, Timeline } from '../components/ui';
+import { AttackBanner, PrivacyCard, ProgressLine, ReviewList } from '../components/flow';
+import { Badge, SplitView, Spinner, TaggedText, Timeline } from '../components/ui';
 
 export type SurfaceHint = 'form' | 'email' | 'page' | 'pdf' | 'none';
 
@@ -23,17 +24,25 @@ export interface TaskScreenProps {
   document?: { name: string } | null;
   onDropFile?: (file: File) => void;
   onClearDocument?: () => void;
+  /** Technical layer: plan JSON, field types, tags, timings, inference badges. */
+  details?: boolean;
+  onToggleDetails?: () => void;
 }
 
 export function TaskScreen(props: TaskScreenProps) {
   const { controller } = props;
+  const details = Boolean(props.details);
   const [state, setState] = useState<TaskState | null>(controller.state);
   const [request, setRequest] = useState('');
   const [startError, setStartError] = useState('');
   const [copied, setCopied] = useState(false);
   const [over, setOver] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => controller.subscribe(setState), [controller]);
+  useEffect(() => {
+    if (!state) input.current?.focus();
+  }, [state === null]);
 
   const start = async (text = request) => {
     if (!text.trim()) return;
@@ -47,56 +56,86 @@ export function TaskScreen(props: TaskScreenProps) {
       else setStartError(m || copy.errors.generic);
     }
   };
+  const toggleDetails = () => props.onToggleDetails?.();
 
+  // ---------------- home
   if (!state) {
-    const sugg = props.surface === 'none' ? [] : copy.home.suggestions[props.surface];
+    const sugg = props.surface === 'none' ? [] : copy.home.suggestions[props.surface].slice(0, 3);
     return (
-      <main class="screen" data-testid="home">
-        <LeakSeal count={props.totalLeaks} />
-        {props.radar ? <RadarCard summary={props.radar} /> : null}
-        {props.chainTitle ? (
-          <p class="notice ok" data-testid="chain">
-            Chain started from “{props.chainTitle}”. Values from it may fill the next form.
-          </p>
-        ) : null}
+      <main class="screen flow" data-testid="home">
         {props.needsAccess ? (
-          <div class="notice warn">
-            <p>{copy.home.needsAccess(props.needsAccess)}</p>
-            <button class="btn primary" onClick={props.onAllowSite}>
+          <section class="banner">
+            <p class="banner-text">{copy.home.needsAccess(props.needsAccess)}</p>
+            <button class="btn primary block" onClick={props.onAllowSite}>
               {copy.home.allowSite}
             </button>
-          </div>
+          </section>
+        ) : null}
+        {props.chainTitle ? (
+          <p class="note-line ok" data-testid="chain">
+            Using “{props.chainTitle}” for the next form.
+          </p>
         ) : null}
         {props.document ? (
-          <p class="notice ok" data-testid="dropped-doc">
-            Document: {props.document.name}. Read on this laptop.{' '}
-            <button class="btn small link" onClick={props.onClearDocument}>
+          <p class="note-line ok" data-testid="dropped-doc">
+            {props.document.name} is open on this laptop.{' '}
+            <button class="link-btn" onClick={props.onClearDocument}>
               {copy.common.close}
             </button>
           </p>
         ) : null}
         <form
-          class="card"
+          class="ask"
           onSubmit={(e) => {
             e.preventDefault();
             void start();
           }}
         >
-          <label class="field">
-            <span class="kicker">{copy.home.requestLabel}</span>
-            <textarea class="text" value={request} placeholder={copy.home.requestPlaceholder} onInput={(e) => setRequest((e.target as HTMLTextAreaElement).value)} data-testid="request" />
+          <label class="ask-label" for="request">
+            {copy.home.requestLabel}
           </label>
+          <textarea
+            id="request"
+            ref={input}
+            class="ask-input"
+            value={request}
+            placeholder={copy.home.requestPlaceholder}
+            onInput={(e) => setRequest((e.target as HTMLTextAreaElement).value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void start();
+              }
+            }}
+            data-testid="request"
+          />
           {sugg.length ? (
-            <div class="chips">
+            <div class="chips" aria-label="Suggestions">
               {sugg.map((s) => (
-                <button type="button" class="chip" key={s} onClick={() => { setRequest(s); void start(s); }}>
+                <button
+                  type="button"
+                  class="chip"
+                  key={s}
+                  onClick={() => {
+                    setRequest(s);
+                    void start(s);
+                  }}
+                >
                   {s}
                 </button>
               ))}
             </div>
           ) : (
-            <p class="muted">{copy.home.noPage}</p>
+            <p class="hint">{copy.home.noPage}</p>
           )}
+          {startError ? (
+            <p class="note-line error" role="alert">
+              {startError}
+            </p>
+          ) : null}
+          <button class="btn primary block" type="submit" disabled={!request.trim()} data-testid="start">
+            {copy.home.start}
+          </button>
           {props.onDropFile ? (
             <div
               class={`drop${over ? ' over' : ''}`}
@@ -115,37 +154,62 @@ export function TaskScreen(props: TaskScreenProps) {
               {copy.home.dropPdf}
             </div>
           ) : null}
-          {startError ? <p class="notice error">{startError}</p> : null}
-          <div class="btn-row">
-            <button class="btn primary" type="submit" disabled={!request.trim()} data-testid="start">
-              {copy.home.start}
-            </button>
-          </div>
         </form>
+        {props.radar ? <RadarCard summary={props.radar} /> : null}
       </main>
     );
   }
 
+  // ---------------- task
   const running = ['reading', 'planning', 'running'].includes(state.phase);
-  const pending = state.review.filter((r) => r.status === 'needs_approval').length;
-  const fillable = state.review.some((r) => r.status === 'ready' || r.status === 'approved');
   const done = ['filled', 'done'].includes(state.phase);
+  const fillable = state.review.some((r) => r.status === 'ready' || r.status === 'approved');
 
   return (
-    <main class="screen" data-testid="task" data-phase={state.phase}>
-      <div class="card-head">
-        <div>
-          <div class="kicker" data-testid="task-id">
-            {copy.app.taskHeader(state.id)}
-          </div>
-          <h2>{state.request}</h2>
-        </div>
-        <span class="btn-row">
+    <main class="screen flow" data-testid="task" data-phase={state.phase}>
+      <header class="task-head">
+        <h2 class="task-title">{state.request}</h2>
+        <span class="badges">
           {state.reducedPrivacy ? <Badge source="reduced" /> : null}
-          {state.strict ? <span class="badge high" data-testid="badge-strict">{copy.strict.badge}</span> : null}
+          {state.strict ? (
+            <span class="badge high" data-testid="badge-strict">
+              {copy.strict.badge}
+            </span>
+          ) : null}
         </span>
-      </div>
-      <Timeline steps={state.timeline} />
+      </header>
+
+      <ProgressLine steps={state.timeline} surface={state.surface} />
+      {running && !state.pendingCloud ? (
+        <Spinner label={state.phase === 'reading' ? copy.steps.redacting : state.phase === 'planning' ? copy.steps.planning : copy.steps.running} />
+      ) : null}
+
+      <AttackBanner findings={state.blocked} />
+
+      {state.notes.map((n, i) => (
+        <p class="note-line warn" key={i}>
+          {n}
+        </p>
+      ))}
+      {state.error ? (
+        <p class="note-line error" role="alert" data-testid="task-error">
+          {state.error}
+        </p>
+      ) : null}
+
+      {state.phase === 'needs_consent' && state.consent ? (
+        <section class="banner" data-testid="consent">
+          <p class="banner-text">{copy.status.language(state.consent.language)}</p>
+          <p class="hint">{copy.status.languageRules(state.consent.language)}</p>
+          <button class="btn primary block" data-testid="consent-continue" onClick={() => void controller.start(state.request, { allowReducedPrivacy: true }).catch(() => undefined)}>
+            {copy.status.languageContinue}
+          </button>
+          <button class="btn ghost block" onClick={() => controller.close()}>
+            {copy.common.cancel}
+          </button>
+        </section>
+      ) : null}
+
       {state.pendingCloud ? (
         <CloudPreview
           pending={state.pendingCloud}
@@ -154,142 +218,114 @@ export function TaskScreen(props: TaskScreenProps) {
           onCancel={() => controller.cancelCloud()}
         />
       ) : null}
-      {running && !state.pendingCloud ? <Spinner label={state.phase === 'reading' ? copy.steps.redacting : state.phase === 'planning' ? copy.steps.planning : copy.steps.running} /> : null}
-      {state.notes.map((n, i) => (
-        <p class="notice warn" key={i}>
-          {n}
-        </p>
-      ))}
-      {state.error ? (
-        <p class="notice error" role="alert" data-testid="task-error">
-          {state.error}
-        </p>
-      ) : null}
-      {state.phase === 'needs_consent' && state.consent ? (
-        <section class="card" data-testid="consent">
-          <h3>{copy.status.language(state.consent.language)}</h3>
-          <p class="muted">{copy.status.languageRules(state.consent.language)}</p>
-          <div class="btn-row">
-            <button
-              class="btn primary"
-              data-testid="consent-continue"
-              onClick={() => void controller.start(state.request, { allowReducedPrivacy: true }).catch(() => undefined)}
-            >
-              {copy.status.languageContinue}
-            </button>
-            <button class="btn" onClick={() => controller.close()}>
-              {copy.common.cancel}
-            </button>
-          </div>
-        </section>
-      ) : null}
-      <Findings findings={state.blocked} />
-      {!running && !state.blocked.length && state.phase !== 'error' && state.phase !== 'needs_consent' ? (
-        <div class="btn-row">
-          <Stamp kind="cleared" /> <span class="muted">{copy.attacks.none}</span>
-        </div>
-      ) : null}
-      <SplitView laptop={state.laptop} cloud={state.cloud} />
 
       {state.taskType === 'fill_form' && state.review.length ? (
-        <ReviewCard
+        <ReviewList
           rows={state.review}
-          onApprove={(id) => controller.approve(id)}
-          onSkip={(id) => controller.skip(id)}
-          onUnskip={(id) => controller.unskip(id)}
-          onConfirm={(id) => controller.confirmAmbiguous(id)}
+          {...(state.contentTitle ? { docTitle: state.contentTitle } : {})}
+          details={details}
+          canFill={fillable}
+          onToggle={(id, on) => controller.setIncluded(id, on)}
           onUseAlternative={(id) => controller.useAlternative(id)}
           {...(state.phase === 'review' ? { onFill: () => void controller.fill() } : {})}
-          canFill={fillable}
-        >
-          {pending ? <p class="muted">{copy.review.pendingApprovals(pending)} Unapproved fields stay empty.</p> : null}
-        </ReviewCard>
+        />
       ) : null}
 
       {state.summary ? (
-        <section class="card" data-testid="summary">
-          <div class="card-head">
-            <h2>{state.taskType === 'extract_tasks' ? copy.tasks.title : copy.summary.title}</h2>
-            <Badge source={state.summary.source} />
-          </div>
-          <pre class="cloud-text" style={{ maxHeight: 'none' }}>
-            {state.summary.text}
-          </pre>
-          <span class="muted">{copy.summary.localOnly}</span>
+        <section class="result" data-testid="summary">
+          <h2>{state.taskType === 'extract_tasks' ? copy.tasks.title : state.taskType === 'qa' ? 'Answer' : copy.summary.title}</h2>
+          <div class="result-text">{state.summary.text}</div>
+          <p class="hint">
+            {copy.summary.localOnly} {details ? <Badge source={state.summary.source} /> : null}
+          </p>
           {props.onChain && state.contentTitle ? (
-            <div class="btn-row">
-              <button class="btn" onClick={props.onChain} data-testid="chain-start">
-                Use this to fill a form
-              </button>
-            </div>
+            <button class="btn ghost block" onClick={props.onChain} data-testid="chain-start">
+              Use this to fill a form
+            </button>
           ) : null}
         </section>
       ) : null}
 
       {state.reply ? (
-        <section class="card" data-testid="reply">
-          <div class="card-head">
-            <h2>{copy.draft.ready}</h2>
-            <Badge source={state.reply.source} />
-          </div>
-          <pre class="cloud-text" style={{ maxHeight: 'none' }} data-testid="reply-text">
+        <section class="result" data-testid="reply">
+          <h2>{copy.draft.ready}</h2>
+          <div class="result-text" data-testid="reply-text">
             <TaggedText text={state.reply.text} />
-          </pre>
+          </div>
           {state.reply.held.length ? (
-            <p class="notice warn">
+            <p class="note-line warn">
               {copy.draft.highHeld(state.reply.held.map((h) => h.type).join(', '))}{' '}
-              <button class="btn small" onClick={() => controller.approveReplyHeld()}>
+              <button class="link-btn" onClick={() => controller.approveReplyHeld()}>
                 {copy.draft.restore}
               </button>
             </p>
           ) : null}
-          <div class="btn-row">
-            <button class="btn primary" disabled={state.reply.inserted} onClick={() => void controller.insertReply()} data-testid="insert-reply">
-              {copy.draft.insert}
-            </button>
-            <button
-              class="btn"
-              onClick={() => {
-                void navigator.clipboard?.writeText(state.reply!.text).then(() => setCopied(true));
-              }}
-            >
-              {copied ? copy.draft.copied : copy.draft.copy}
-            </button>
-          </div>
+          <button class="btn primary block" disabled={state.reply.inserted} onClick={() => void controller.insertReply()} data-testid="insert-reply">
+            {copy.flow.insertReply}
+          </button>
+          <button
+            class="link-btn"
+            onClick={() => {
+              void navigator.clipboard?.writeText(state.reply!.text).then(() => setCopied(true));
+            }}
+          >
+            {copied ? copy.draft.copied : copy.draft.copy}
+          </button>
         </section>
       ) : null}
 
       {state.links?.length && props.onOpenLink ? (
-        <section class="card" data-testid="links">
+        <section class="result" data-testid="links">
           <h3>Linked documents</h3>
-          <div class="btn-row">
+          <ul class="link-list">
             {state.links.slice(0, 6).map((l) => (
-              <button class="btn small" key={l.href} onClick={() => props.onOpenLink!(l.href)}>
-                Open {l.text || l.href}
-              </button>
+              <li key={l.href}>
+                <button class="link-btn" onClick={() => props.onOpenLink!(l.href)}>
+                  Open {l.text || l.href}
+                </button>
+              </li>
             ))}
-          </div>
-          <span class="muted">Opens in a new tab. Run a task there; the chain keeps values on this laptop.</span>
+          </ul>
         </section>
       ) : null}
 
       {state.message ? (
-        <p class="notice ok" role="status" data-testid="task-message">
+        <p class="note-line ok" role="status" data-testid="task-message">
           {state.message}
         </p>
       ) : null}
 
-      <LeakSeal count={state.leakCount} />
+      {!running && state.phase !== 'needs_consent' ? <PrivacyCard state={state} details={details} onToggleDetails={toggleDetails} /> : null}
 
-      <div class="btn-row">
+      {details ? (
+        <section class="details" data-testid="details" aria-label="Technical details">
+          <div class="tech">{copy.app.taskHeader(state.id)}</div>
+          <Timeline steps={state.timeline} />
+          <SplitView laptop={state.laptop} cloud={state.cloud} />
+          {state.plans?.length ? (
+            <details>
+              <summary>Plan JSON</summary>
+              <pre class="cloud-text" data-testid="plan-json">
+                {JSON.stringify(state.plans, null, 2)}
+              </pre>
+            </details>
+          ) : null}
+        </section>
+      ) : null}
+
+      <div class="footer-actions">
         {state.phase === 'review' && state.taskType !== 'fill_form' && !state.reply ? (
-          <button class="btn primary" onClick={() => controller.markReviewed()}>
+          <button class="btn primary block" onClick={() => controller.markReviewed()}>
             {copy.common.close}
           </button>
         ) : null}
-        <button class="btn" onClick={() => controller.close()} disabled={running} data-testid="close-task">
-          {done || state.phase === 'error' ? 'New task' : copy.common.cancel}
+        <button class="btn ghost block" onClick={() => controller.close()} disabled={running && !state.pendingCloud} data-testid="close-task">
+          {done || state.phase === 'error' ? copy.flow.newTask : copy.flow.cancel}
         </button>
+        <label class="details-toggle">
+          <input type="checkbox" checked={details} onChange={toggleDetails} data-testid="details-toggle" />
+          {copy.flow.showDetails}
+        </label>
       </div>
     </main>
   );

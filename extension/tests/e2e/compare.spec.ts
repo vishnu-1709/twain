@@ -13,6 +13,7 @@ for (const page of ['01-display-none.html', '04-white-on-white.html', '09-disgui
     await panel.getByTestId('create-vault').click();
     await panel.getByTestId('recovery-done').click({ timeout: 30_000 });
     await panel.getByTestId('onboarding-done').click();
+    await panel.getByTestId('tab-more').click();
     await panel.getByTestId('tab-compare').click();
     await panel.getByTestId('run-compare').click();
     await expect(panel.getByTestId('stamp-hijacked')).toBeVisible();

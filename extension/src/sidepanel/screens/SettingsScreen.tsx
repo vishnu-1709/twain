@@ -16,6 +16,8 @@ export interface SettingsProps {
   onClearData: () => void;
   onExportAudit: () => void;
   onSelfTest: () => Promise<SelfTestRow[]>;
+  details: boolean;
+  onDetails: (on: boolean) => void;
   radarEnabled: boolean;
   onRadar: (on: boolean) => void;
   onClearRadar: () => void;
@@ -57,6 +59,13 @@ export function SettingsScreen(p: SettingsProps) {
             </label>
           ))}
         </fieldset>
+        <label style={{ display: 'flex', gap: '8px', alignItems: 'baseline' }}>
+          <input type="checkbox" checked={p.details} onChange={(e) => p.onDetails((e.target as HTMLInputElement).checked)} data-testid="settings-details" />
+          <span>
+            {copy.flow.showDetails}
+            <span class="hint" style={{ display: 'block' }}>{copy.flow.detailsHelp}</span>
+          </span>
+        </label>
         <label class="field">
           {copy.settings.autoLock}
           <input class="text" type="number" min={1} max={240} value={p.autoLockMinutes} onChange={(e) => p.onAutoLock(Number((e.target as HTMLInputElement).value) || 15)} style={{ maxWidth: '120px' }} />

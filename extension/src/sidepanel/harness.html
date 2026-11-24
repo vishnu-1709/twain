@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Twain harness</title>
+    <style>
+      html, body { margin: 0; height: 100%; }
+      .harness { display: flex; height: 100vh; }
+      #page { flex: 1; border: 0; min-width: 0; }
+      #panel-wrap { flex: none; border-left: 1px solid #c9c1ae; overflow: auto; height: 100vh; }
+    </style>
+  </head>
+  <body>
+    <div class="harness">
+      <iframe id="page" title="Demo page"></iframe>
+      <div id="panel-wrap"><div id="app"></div></div>
+    </div>
+    <script type="module" src="./harness-main.tsx"></script>
+  </body>
+</html>
