@@ -3,7 +3,7 @@
 import { essayTopic, typeField } from '../core/fieldTyper';
 import { extractByRules } from '../core/extractRules';
 import type { PlaceholderMap } from '../core/placeholders';
-import { detectSpans, locateSpans, mergeSpans } from '../core/redactor';
+import { detectSpans, knownValueSpans, locateSpans, mergeSpans } from '../core/redactor';
 import { ExtractionOutputSchema, FieldTypingOutputSchema, SpansOutputSchema } from '../core/schemas';
 import { chunk } from '../core/text';
 import {
@@ -26,7 +26,7 @@ import { getPrompt } from './prompts';
 const MAX_CHUNKS = 6;
 
 export async function findPrivateSpans(raw: string, ctx: AiContext): Promise<{ spans: Span[]; source: InferenceSource; fallback?: FallbackReason }> {
-  const rules = detectSpans(raw);
+  const rules = mergeSpans(detectSpans(raw), knownValueSpans(raw, ctx.knownValues?.() ?? []));
   if (!canUseOnDevice(ctx)) return { spans: rules, source: 'rules', fallback: 'unavailable' };
   try {
     const found: { text: string; type: TagType }[] = [];
@@ -73,7 +73,8 @@ export async function typeFields(
   const rulesTypes: Record<string, FieldType> = {};
   for (const d of descriptors) {
     const label = d.label || d.placeholder || d.name;
-    redactedLabels[d.id] = map.redact(label, detectSpans(label), { source: 'page', origin: meta.origin }).slice(0, 160);
+    const spans = mergeSpans(detectSpans(label), knownValueSpans(label, ctx.knownValues?.() ?? []));
+    redactedLabels[d.id] = map.redact(label, spans, { source: 'page', origin: meta.origin }).slice(0, 160);
     rulesTypes[d.id] = typeField({
       label: d.label,
       name: d.name,
@@ -137,6 +138,7 @@ export async function extractValues(
   meta: { source: ContentSource; origin: string },
   map: PlaceholderMap,
   ctx: AiContext,
+  hints: Partial<Record<string, string[]>> = {},
 ): Promise<{ values: LabeledValue[]; source: InferenceSource; fallback?: FallbackReason }> {
   const safeWant = want.filter((k) => !(isFieldType(k) && isNeverFill(k)));
   let items: { key: FieldType | TagType; value: string }[] = [];
@@ -152,8 +154,8 @@ export async function extractValues(
           rawAllowed: true,
           schema: ExtractionOutputSchema,
           system: getPrompt('reader_extract_system'),
-          prompt: `Wanted: ${safeWant.join(', ')}\n---\n${text}`,
-          input: { text, want: safeWant },
+          prompt: `Wanted: ${safeWant.map((k) => (hints[k]?.length ? `${k} (for "${hints[k]!.join('", "')}")` : k)).join(', ')}\n---\n${text}`,
+          input: { text, want: safeWant, hints },
           timeoutMs: TIMEOUTS.onDevice,
         },
         ctx.backend,
@@ -169,7 +171,7 @@ export async function extractValues(
   } else if (!canUseOnDevice(ctx)) fallback = 'unavailable';
   // Rules fill gaps (and are everything when Nano is unavailable).
   const have = new Set(items.map((i) => i.key));
-  for (const it of extractByRules(raw, safeWant)) if (!have.has(it.key)) items.push(it);
+  for (const it of extractByRules(raw, safeWant, hints)) if (!have.has(it.key)) items.push(it);
 
   const values: LabeledValue[] = [];
   for (const it of items) {

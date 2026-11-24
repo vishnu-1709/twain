@@ -1,6 +1,7 @@
 // Single entry point for every model call (CLAUDE.md rule 3). Enforces golden rule 1:
 // raw private content only ever goes to ONLY_ON_DEVICE calls.
 import type { ZodType } from 'zod';
+import { knownValuePattern } from '../core/redactor';
 import type { InferenceMode, InferenceSource } from '../core/types';
 
 export type JobKind = 'spans' | 'field_typing' | 'extract' | 'plan' | 'draft' | 'naive' | 'selftest';
@@ -91,16 +92,11 @@ export function guardCall(call: Pick<ModelCall<unknown>, 'mode' | 'rawAllowed' |
     throw new GoldenRuleError(`raw content is only allowed in ONLY_ON_DEVICE calls (got ${call.mode})`);
   }
   if (!call.rawAllowed && canReachCloud(call.mode) && rawValues.length) {
-    const hay = `${call.system ?? ''}\n${call.prompt}\n${call.input === undefined ? '' : JSON.stringify(call.input)}`.toLowerCase();
-    const hayDigits = hay.replace(/\D/g, '');
+    const hay = `${call.system ?? ''}\n${call.prompt}\n${call.input === undefined ? '' : JSON.stringify(call.input)}`;
     for (const raw of rawValues) {
-      const r = raw.trim().toLowerCase();
-      if (r.length < 4) continue;
-      const digits = r.replace(/\D/g, '');
-      const numeric = digits.length >= 6 && digits.length >= r.replace(/\s/g, '').length - 4;
-      if (hay.includes(r) || (numeric && hayDigits.includes(digits.length > 10 ? digits.slice(-10) : digits))) {
-        throw new GoldenRuleError(`raw private value found in a ${call.mode} prompt`);
-      }
+      // Same matcher the redactor uses for known values: whole words, flexible digit spacing.
+      const re = raw.trim().length >= 4 ? knownValuePattern(raw) : null;
+      if (re && re.test(hay)) throw new GoldenRuleError(`raw private value found in a ${call.mode} prompt`);
     }
   }
 }

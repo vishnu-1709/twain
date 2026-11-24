@@ -40,7 +40,7 @@ export interface FakeCallRecord {
   input?: unknown;
 }
 
-const NAME_AFTER = /\b(?:with|from|by|to|and|meet|contact|cc)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b/g;
+const NAME_AFTER = /\b(?:with|by|meet|contact|cc) ([A-Z][a-z]+(?: [A-Z][a-z]+){1,2})\b/g;
 
 function fakeSpans(text: string): { text: string; type: TagType }[] {
   const out: { text: string; type: TagType }[] = [];
@@ -138,8 +138,8 @@ export class FakeBackend implements ModelBackend {
         };
       }
       case 'extract': {
-        const { text, want } = input as { text: string; want: (FieldType | TagType)[] };
-        return { values: extractByRules(text, want) };
+        const { text, want, hints } = input as { text: string; want: (FieldType | TagType)[]; hints?: Record<string, string[]> };
+        return { values: extractByRules(text, want, hints) };
       }
       case 'plan': {
         const p = input as PlannerInput;

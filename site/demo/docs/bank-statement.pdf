@@ -1,0 +1,58 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>
+endobj
+6 0 obj
+<< /Length 1077 >>
+stream
+BT
+/F2 18 Tf 1 0 0 1 56 790 Tm (Demo Bank - account statement) Tj
+/F1 11 Tf 1 0 0 1 56 766 Tm (This is a fake statement for the Twain demo.) Tj
+/F1 11 Tf 1 0 0 1 56 749 Tm () Tj
+/F1 11 Tf 1 0 0 1 56 728 Tm (Account holder: Asha Raman) Tj
+/F1 11 Tf 1 0 0 1 56 711 Tm (Account number: 001234567890) Tj
+/F1 11 Tf 1 0 0 1 56 694 Tm (IFSC: DEMO0001234) Tj
+/F1 11 Tf 1 0 0 1 56 677 Tm (Statement period: 01/10/2026 to 31/10/2026) Tj
+/F1 11 Tf 1 0 0 1 56 660 Tm (Opening balance: INR 12,450.00) Tj
+/F1 11 Tf 1 0 0 1 56 643 Tm () Tj
+/F2 13 Tf 1 0 0 1 56 622 Tm (Transactions) Tj
+/F1 11 Tf 1 0 0 1 56 603 Tm (01/10/2026 UPI to Fresh Mart debit INR 640.00) Tj
+/F1 11 Tf 1 0 0 1 56 586 Tm (05/10/2026 Rent to Meera Pillai debit INR 18,000.00) Tj
+/F1 11 Tf 1 0 0 1 56 569 Tm (12/10/2026 Scholarship credit credit INR 40,000.00) Tj
+/F1 11 Tf 1 0 0 1 56 552 Tm (20/10/2026 Mobile recharge debit INR 599.00) Tj
+/F1 11 Tf 1 0 0 1 56 535 Tm () Tj
+/F1 11 Tf 1 0 0 1 56 514 Tm (Closing balance: INR 33,211.00) Tj
+/F1 11 Tf 1 0 0 1 56 497 Tm (Please update your KYC before 15 December 2026.) Tj
+ET
+endstream
+endobj
+7 0 obj
+<< /Title (Demo Bank account statement \(fake\)) /Producer (Twain demo generator) >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000348 00000 n 
+0000000450 00000 n 
+0000001579 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R /Info 7 0 R >>
+startxref
+1679
+%%EOF

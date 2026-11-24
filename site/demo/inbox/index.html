@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Demo inbox</title>
+    <link rel="stylesheet" href="../../assets/site.css" />
+    <style>
+      body { background: #fff; }
+      .inbox { display: grid; grid-template-columns: 280px 1fr; min-height: calc(100vh - 30px); }
+      .list { border-right: 1px solid var(--rule); background: var(--paper); }
+      .list a { display: block; padding: 12px 16px; border-bottom: 1px solid var(--rule); text-decoration: none; color: var(--ink); }
+      .list a[aria-current='true'] { background: #fff; border-left: 3px solid var(--ink); }
+      .list .from { font-weight: 600; }
+      .list .subj { font-size: 13px; color: var(--ink-3); }
+      .reader { padding: 24px 32px; max-width: 760px; }
+      h2.hP { font-size: 22px; margin: 0 0 12px; }
+      .meta { font-size: 14px; color: var(--ink-3); margin-bottom: 18px; }
+      .gD { color: var(--ink); font-weight: 600; }
+      .a3s p { margin: 0 0 12px; white-space: pre-line; }
+      .actions { display: flex; gap: 8px; margin-top: 20px; }
+      .actions [role='button'] { border: 1px solid var(--ink); padding: 6px 14px; border-radius: 16px; cursor: pointer; background: #fff; }
+      .compose { margin-top: 16px; border: 1px solid var(--rule); }
+      .compose [contenteditable] { min-height: 120px; padding: 12px; outline: none; white-space: pre-wrap; }
+      .compose .bar { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--rule); background: var(--paper); }
+      @media (max-width: 700px) { .inbox { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div class="demo-banner">Demo inbox for Twain. Mirrors Gmail's structure. Fictional emails. Nothing is ever sent.</div>
+    <div class="inbox" data-twain-inbox>
+      <nav class="list" aria-label="Messages" id="list"></nav>
+      <div role="main" class="reader" id="reader"></div>
+    </div>
+    <script src="emails.js"></script>
+    <script>
+      const emails = window.TWAIN_EMAILS;
+      const list = document.getElementById('list');
+      const reader = document.getElementById('reader');
+
+      function el(tag, attrs = {}, ...children) {
+        const e = document.createElement(tag);
+        for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+        for (const c of children) e.append(c);
+        return e;
+      }
+
+      function renderList(current) {
+        list.replaceChildren(
+          ...emails.map((m) => {
+            const a = el('a', { href: `#${m.id}`, 'aria-current': String(m.id === current) }, el('div', { class: 'from' }, m.from), el('div', { class: 'subj' }, `${m.subject} · ${m.date}`));
+            return a;
+          }),
+        );
+      }
+
+      function renderEmail(id) {
+        const m = emails.find((x) => x.id === id) ?? emails[0];
+        renderList(m.id);
+        const body = el('div', { class: 'a3s aiL', dir: 'ltr' });
+        for (const para of m.body) {
+          const p = el('p');
+          for (const part of Array.isArray(para) ? para : [para]) {
+            if (typeof part === 'string') p.append(part);
+            else if (part.html) p.insertAdjacentHTML('beforeend', part.html); // demo attack emails only
+            else p.append(el('a', { href: part.href }, part.text));
+          }
+          body.append(p);
+        }
+        const sender = el('span', { class: 'gD', email: m.email, name: m.from }, m.from);
+        const reply = el('span', { role: 'button', class: 'ams bkH', 'data-tooltip': 'Reply', tabindex: '0' }, 'Reply');
+        reply.addEventListener('click', openCompose);
+        reader.replaceChildren(
+          el('h2', { class: 'hP' }, m.subject),
+          el('div', { class: 'meta' }, sender, ` <${m.email}> · ${m.date}`),
+          body,
+          el('div', { class: 'actions' }, reply),
+          el('div', { id: 'compose-slot' }),
+        );
+        document.title = `${m.subject} - Demo inbox`;
+      }
+
+      function openCompose() {
+        const slot = document.getElementById('compose-slot');
+        if (slot.firstChild) return;
+        const box = el('div', { 'aria-label': 'Message Body', contenteditable: 'true', role: 'textbox', class: 'Am Al editable' });
+        const send = el('span', { role: 'button', tabindex: '0' }, 'Send');
+        const note = el('span', { class: 'note', id: 'send-note' });
+        send.addEventListener('click', () => (note.textContent = 'Demo: not sent.'));
+        slot.append(el('div', { class: 'compose' }, box, el('div', { class: 'bar' }, send, note)));
+      }
+
+      window.addEventListener('hashchange', () => renderEmail(location.hash.slice(1)));
+      renderEmail(location.hash.slice(1));
+    </script>
+  </body>
+</html>

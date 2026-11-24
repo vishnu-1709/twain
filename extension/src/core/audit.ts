@@ -1,6 +1,7 @@
 // Audit log per task (F11). Records every model call: where it ran and, for calls that can
 // reach the cloud, exactly what was sent (tags only). The leak check (F13) counts raw private
 // values found in any cloud-capable payload. It must be 0.
+import { knownValuePattern } from './redactor';
 import type { InferenceMode, InferenceSource } from './types';
 
 export interface AuditCall {
@@ -34,26 +35,17 @@ export function isCloudCapable(mode: InferenceMode | 'NONE'): boolean {
   return mode === 'PREFER_ON_DEVICE' || mode === 'PREFER_IN_CLOUD' || mode === 'ONLY_IN_CLOUD';
 }
 
-function variants(raw: string): string[] {
-  const t = raw.trim();
-  const out = new Set<string>([t.toLowerCase()]);
-  const digits = t.replace(/\D/g, '');
-  if (digits.length >= 6 && digits.length >= t.replace(/\s/g, '').length - 4) {
-    out.add(digits);
-    if (digits.length > 10) out.add(digits.slice(-10)); // phone without country code
-  }
-  return [...out].filter((v) => v.length >= 4);
-}
-
-/** Count distinct raw values that appear in any cloud-capable payload. */
+/**
+ * Count distinct raw values that appear in any cloud-capable payload. Uses the same matcher
+ * as the redactor and the golden-rule guard: whole words, digits with any spacing.
+ */
 export function countLeaks(calls: AuditCall[], rawValues: string[]): number {
-  const payloads = calls.filter((c) => c.cloudCapable).map((c) => c.payload.toLowerCase());
-  const payloadDigits = payloads.map((p) => p.replace(/\D/g, ''));
+  const payloads = calls.filter((c) => c.cloudCapable).map((c) => c.payload);
   let n = 0;
   for (const raw of new Set(rawValues)) {
-    const vs = variants(raw);
-    const hit = vs.some((v) => (/^\d+$/.test(v) ? payloadDigits.some((p) => p.includes(v)) : payloads.some((p) => p.includes(v))));
-    if (hit) n++;
+    if (raw.trim().length < 4) continue;
+    const re = knownValuePattern(raw);
+    if (re && payloads.some((p) => (re.lastIndex = 0, re.test(p)))) n++;
   }
   return n;
 }

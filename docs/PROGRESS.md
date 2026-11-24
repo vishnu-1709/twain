@@ -13,7 +13,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M2 Core logic | done | 158 unit total | rules redactor, detector, policy, runner, templates, audit |
 | M3 AI adapters | done (fake parts) | 185 unit total | live Firebase AI Logic not wired: TODO(setup) |
 | M4 Forms | done (mock) | 229 unit total | e2e spec written; jsdom end-to-end covers the flow |
-| M5 Email + Docs + chains | todo | – | |
+| M5 Email + Docs + chains | done (mock) | 243 unit total | Gmail selectors untested on live Gmail: TODO(setup E) |
 | M6 Attacks + comparison | todo | – | |
 | M7 Vault sync + auth | todo | – | |
 | M8 Calendar + tasks | todo | – | |
@@ -97,12 +97,39 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   leak count 0, page-change abort, and the empty-.env (no models) path.
 - e2e: `tests/e2e/kyc.spec.ts` (blocked locally, see known issues).
 
+## M5 — Email, documents, chains (done, mock)
+- `content/gmail.ts`: subject/sender/body via several selector strategies (h2.hP, .gD[email],
+  div.a3s.aiL, ...) + largest-text-block fallback; hidden text dropped; links kept. Draft insert
+  into the reply box as text nodes + <br> (never innerHTML); opens Reply if needed; never Send.
+- `content/page.ts`: main/article/role=main (else body), drops nav/header/footer/aside/forms/
+  scripts/ad-like blocks and hidden elements; links kept.
+- PDFs: `sidepanel/pdfText.ts` (pure, pdfjs injected; tiny/off-page text reported as hidden),
+  `sidepanel/pdf.ts` (fetch tab PDF or a dropped file; pdfjs worker bundled).
+- Chains (F4): "Use this to fill a form" carries the document/email content into the next form
+  task; values keep source + origin; cross-origin fills are allowed only inside this user-started
+  chain. Links in an email/page open in a new tab on click.
+- Field-label hints pick the right value locally ("Date of joining" -> "Joining date: …", not the
+  letter date). Hints never reach the planner.
+- Privacy fixes found by the golden-rule guard during M5 tests:
+  1. Vault values (city, college, …) are now redacted wherever they appear (`knownValueSpans`).
+  2. Values tagged mid-task (extraction) are re-redacted in content before any cloud-capable call.
+  Guard, redactor and leak check now share one matcher (`knownValuePattern`: whole words,
+  digits with any spacing).
+- Site: demo inbox (`site/demo/inbox/`, Gmail-like selectors), `site/demo/docs/` offer letter,
+  rental agreement, bank statement (HTML + PDF via `node scripts/make-docs.mjs`), demo emails
+  `site/demo/emails/*.txt`, `site/demo/index.html`.
+- Tests: Gmail fixture + demo inbox, page reader, PDF extraction (pdfjs legacy build in Node),
+  email summary/tasks/reply-insert (not sent), chain email -> PDF -> joining form, no chain -> no
+  cross-site values. e2e spec `tests/e2e/chain.spec.ts` written (blocked locally).
+
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.
 - Fill `.env.local` (Firebase web config, App Check debug token, reCAPTCHA site key, cloud model).
 - Wire `ai/firebaseBackend.ts` to Firebase AI Logic hybrid inference after M0 confirms the API
   (inference-source field, availability, download progress, 429 mapping).
 - Remote Config fetch in `firebase/remoteConfig.ts` (unverified).
+- Setup E: send `site/demo/emails/*.txt` to a demo Gmail account and check `content/gmail.ts`
+  selectors on live Gmail.
 - Verify `firebase/init.ts`, `firebase/appcheck.ts`, `firebase/auth.ts` against current docs.
 
 ## Known issues

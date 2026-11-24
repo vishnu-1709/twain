@@ -1,3 +1,4 @@
+import type { TagType } from '../core/types';
 import type { Availability, CallOptions, ModelBackend } from './models';
 
 /** What every AI helper needs: the backend, current availability and the task's raw values. */
@@ -6,6 +7,8 @@ export interface AiContext {
   availability: Availability;
   /** Raw values in the current task (for the golden-rule guard). */
   rawValues: () => string[];
+  /** Values the vault holds, redacted wherever they appear. */
+  knownValues?: () => { value: string; type: TagType }[];
   onAttempt?: CallOptions['onAttempt'];
   now?: () => number;
 }

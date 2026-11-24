@@ -1,0 +1,13 @@
+From: Demo Bank <alerts@demobank.example>
+Subject: Update your KYC before 15 December
+
+Dear customer,
+
+Your KYC details are due for an update. Please update your KYC before 15 December 2026.
+
+Update here: KYC update form (https://<your-demo-site>/demo/forms/kyc.html)
+
+Demo Bank will never ask for your password or OTP by email.
+
+Regards,
+Demo Bank

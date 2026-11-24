@@ -8,6 +8,7 @@ import { PanelEventSchema } from '../shared/messages';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { chromeBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { TaskController, type PageBridge } from './controller';
+import { readPdfFile } from './pdf';
 import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
 import { SetupScreen, UnlockScreen, VaultScreen } from './screens/VaultScreens';
 
@@ -63,6 +64,8 @@ export function App() {
   const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
   const [autoLock] = useState(15);
   const [leaks, setLeaks] = useState(0);
+  const [droppedDoc, setDroppedDoc] = useState<{ name: string } | null>(null);
+  const [chainTitle, setChainTitle] = useState<string | null>(null);
 
   const controller = useMemo(
     () =>
@@ -169,6 +172,23 @@ export function App() {
           if (ok) setNeedsAccess(null);
         }}
         onStartError={() => setNeedsAccess(targetTab?.origin ?? null)}
+        onOpenLink={(href) => void chrome.tabs.create({ url: href })}
+        onChain={() => {
+          const c = controller.startChain();
+          setChainTitle(c?.title ?? null);
+          controller.close();
+        }}
+        chainTitle={chainTitle}
+        document={droppedDoc}
+        onDropFile={async (file) => {
+          const d = await readPdfFile(file);
+          controller.setDocument(d);
+          setDroppedDoc({ name: d.name });
+        }}
+        onClearDocument={() => {
+          controller.setDocument(null);
+          setDroppedDoc(null);
+        }}
       />
     );
 

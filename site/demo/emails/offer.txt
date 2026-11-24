@@ -1,0 +1,22 @@
+From: Kiran Rao <people@lumengrid.example>
+Subject: Your internship offer from Lumen Grid
+
+Dear Asha Raman,
+
+Congratulations. We are pleased to offer you the Data Intern role at Lumen Grid Technologies Pvt Ltd.
+
+Your offer letter: Offer letter (PDF) (https://<your-demo-site>/demo/docs/offer-letter.pdf)
+
+Joining date: 6 January 2027
+
+Stipend: INR 25,000 per month
+
+Please sign and return the offer letter by 20 December 2026.
+
+Please complete the intern joining form before 30 December 2026: Intern joining form (https://<your-demo-site>/demo/forms/internship-joining.html)
+
+If you have questions, reply to this email.
+
+Regards,
+Kiran Rao
+People Team, Lumen Grid Technologies Pvt Ltd

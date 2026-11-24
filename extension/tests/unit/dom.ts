@@ -15,7 +15,9 @@ import type { PageBridge } from '../../src/sidepanel/controller';
 export const SITE_ROOT = new URL('../../../site/', import.meta.url);
 
 export function loadSitePage(path: string, opts: { url?: string; scripts?: boolean } = {}): JSDOM {
-  const html = readFileSync(new URL(path, SITE_ROOT), 'utf8');
+  // Inline local <script src> files so jsdom runs them without network access.
+  const base = new URL(path, SITE_ROOT);
+  const html = readFileSync(base, 'utf8').replace(/<script src="([^"]+)"><\/script>/g, (_m, src: string) => `<script>${readFileSync(new URL(src, base), 'utf8')}</script>`);
   return new JSDOM(html, {
     url: opts.url ?? `http://localhost:4173/${path}`,
     runScripts: opts.scripts === false ? undefined : 'dangerously',

@@ -7,7 +7,7 @@ const MAX_STEPS = 20;
 /** Field types we prefer to take from the vault over a document. */
 const PERSONAL: readonly FieldType[] = [
   'FULL_NAME', 'FIRST_NAME', 'LAST_NAME', 'EMAIL', 'PHONE', 'DOB', 'GENDER', 'ADDRESS_LINE',
-  'CITY', 'STATE', 'PINCODE', 'COUNTRY', 'PAN', 'AADHAAR', 'BANK_ACCOUNT', 'IFSC',
+  'CITY', 'STATE', 'PINCODE', 'COUNTRY', 'PAN', 'AADHAAR', 'BANK_ACCOUNT', 'IFSC', 'ORG',
 ];
 
 export function classifyRequest(request: string): TaskType {

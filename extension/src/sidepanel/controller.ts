@@ -7,11 +7,11 @@ import type { Availability, ModelBackend } from '../ai/models';
 import { planTask } from '../ai/planner';
 import { extractValues, findPrivateSpans, typeFields } from '../ai/reader';
 import { AuditLog, countLeaks, type AuditTask } from '../core/audit';
-import { stripInjections } from '../core/detector';
+import { detectInjections, stripInjections } from '../core/detector';
 import { maskValue } from '../core/mask';
 import { PlaceholderMap } from '../core/placeholders';
 import { classifyRequest, templatePlans } from '../core/planTemplates';
-import { detectSpans } from '../core/redactor';
+import { detectSpans, knownValueSpans, mergeSpans } from '../core/redactor';
 import { releaseHeld, runPlan, type DraftOutput, type ProposedFill, type RunnerAdapters } from '../core/runner';
 import { truncate, normaliseWhitespace, MAX_CONTENT_CHARS } from '../core/text';
 import { parseTaskLines, type TaskItem } from '../core/tasks';
@@ -42,7 +42,7 @@ export interface PageBridge {
   readEmail(): Promise<ReadEmailResponse>;
   insertDraft(text: string): Promise<{ ok: boolean; error?: string }>;
   /** PDF text for the current tab (panel fetches and parses). */
-  readPdf?(): Promise<{ text: string; origin: string; name: string }>;
+  readPdf?(): Promise<{ text: string; origin: string; name: string; hidden?: string[] }>;
 }
 
 /** Content carried from an earlier task into a chain the user started (F4). */
@@ -118,6 +118,7 @@ export interface TaskState {
   contentTitle?: string;
   contentOrigin?: string;
   chain?: boolean;
+  links?: { text: string; href: string }[];
 }
 
 export interface ControllerDeps {
@@ -149,6 +150,7 @@ export class TaskController {
   private listeners = new Set<(s: TaskState | null) => void>();
   private chainSource: ChainSource | null = null;
   private lastContent: ChainSource | null = null;
+  private droppedDoc: { text: string; origin: string; name: string; hidden?: string[] } | null = null;
   private now: () => number;
 
   constructor(private deps: ControllerDeps) {
@@ -186,6 +188,15 @@ export class TaskController {
     this.chainSource = null;
   }
 
+  /** A PDF dropped into the panel becomes the document for the next task. */
+  setDocument(doc: { text: string; origin: string; name: string; hidden?: string[] } | null): void {
+    this.droppedDoc = doc;
+  }
+
+  get document(): { name: string } | null {
+    return this.droppedDoc ? { name: this.droppedDoc.name } : null;
+  }
+
   private step(key: StepKey, patch: Partial<TimelineStep>): void {
     const s = this.state?.timeline.find((t) => t.key === key);
     if (s) Object.assign(s, patch);
@@ -198,12 +209,21 @@ export class TaskController {
     return Object.values(v.entries()).filter((x): x is string => Boolean(x));
   }
 
+  private knownValues(): { value: string; type: TagType }[] {
+    const v = this.deps.vault();
+    if (!v || v.isLocked) return [];
+    return Object.entries(v.entries())
+      .map(([k, value]) => ({ value: value ?? '', type: FIELD_TO_TAG[k as FieldType] }))
+      .filter((x): x is { value: string; type: TagType } => Boolean(x.value && x.type));
+  }
+
   private aiContext(availability: Availability): AiContext {
     const map = this.map!;
     return {
       backend: this.deps.backend,
       availability,
       rawValues: () => [...map.rawValues(), ...this.vaultValues()],
+      knownValues: () => this.knownValues(),
       now: this.now,
       onAttempt: (a) => {
         if (!this.auditTask || !this.state) return;
@@ -234,7 +254,7 @@ export class TaskController {
     const map = new PlaceholderMap();
     this.map = map;
     const taskType = classifyRequest(request);
-    const redactedRequest = map.redact(request, detectSpans(request), { source: 'user', origin: 'user' });
+    const redactedRequest = map.redact(request, mergeSpans(detectSpans(request), knownValueSpans(request, this.knownValues())), { source: 'user', origin: 'user' });
     const availability = await this.deps.availability();
     const reducedPrivacy = availability.onDevice !== 'available';
     this.auditTask = this.deps.audit.start({ request: redactedRequest, taskType, surface: '', at: this.now() });
@@ -297,6 +317,10 @@ export class TaskController {
       if (d.skippedFrames) st.notes.push(copy.errors.crossOriginFrame(d.skippedFrames));
       if (!descriptors.length) throw new Error(copy.errors.noForm);
       if (this.chainSource) content = { ...this.chainSource };
+    } else if (this.droppedDoc) {
+      st.surface = 'pdf';
+      for (const h of (this.droppedDoc.hidden ?? []).filter(looksLikeInstruction)) st.blocked.push({ kind: 'font_size_zero', snippet: h.slice(0, 400), where: 'pdf' });
+      content = { source: 'doc', raw: this.droppedDoc.text, origin: this.droppedDoc.origin, title: this.droppedDoc.name };
     } else {
       content = await this.readContent(st.surface);
     }
@@ -355,10 +379,22 @@ export class TaskController {
     const t2 = this.now();
     let draftSource: InferenceSource | undefined;
     const adapters: RunnerAdapters = {
-      content: (s) => (redacted && redacted.source === s ? { redacted: redacted.text, origin: redacted.origin } : null),
+      content: (s) => {
+        if (!redacted || redacted.source !== s) return null;
+        // Values tagged since the first pass (e.g. extracted mid-task) must not stay in plain text.
+        const known = map.values().map((v) => ({ value: v.raw, type: v.type }));
+        redacted.text = map.redact(redacted.text, knownValueSpans(redacted.text, known), { source: redacted.source, origin: redacted.origin });
+        return { redacted: redacted.text, origin: redacted.origin };
+      },
       extract: async (s, want) => {
         if (!content || content.source !== s) return [];
-        const r = await extractValues(content.raw, want, { source: s, origin: content.origin }, map, ai);
+        // Field labels help pick the right value locally; they never reach the planner.
+        const hints: Record<string, string[]> = {};
+        for (const f of fields) {
+          const d = descriptors.find((x) => x.id === f.id);
+          if (d && want.includes(f.type)) (hints[f.type] ??= []).push(d.label);
+        }
+        const r = await extractValues(content.raw, want, { source: s, origin: content.origin }, map, ai, hints);
         return r.values;
       },
       vault: (ft) => {
@@ -438,15 +474,18 @@ export class TaskController {
       const r = await this.deps.bridge.readEmail();
       if (!r.ok) throw new Error(copy.errors.noEmail);
       st.blocked.push(...r.findings);
+      st.links = r.links;
       return { source: 'email', raw: `Subject: ${r.subject}\nFrom: ${r.sender}\n\n${r.body}`, origin: r.origin, title: r.subject };
     }
     if (surface === 'pdf' && this.deps.bridge.readPdf) {
       const r = await this.deps.bridge.readPdf();
       if (!r.text.trim()) throw new Error(copy.errors.pdfFailed);
+      for (const h of (r.hidden ?? []).filter(looksLikeInstruction)) st.blocked.push({ kind: 'font_size_zero', snippet: h.slice(0, 400), where: 'pdf' });
       return { source: 'doc', raw: r.text, origin: r.origin, title: r.name };
     }
     const r = await this.deps.bridge.readPage();
     st.blocked.push(...r.findings);
+    st.links = r.links;
     if (!r.text.trim()) throw new Error(copy.errors.noContent);
     return { source: surface === 'pdf' ? 'doc' : 'page', raw: r.text, origin: r.origin, title: r.title };
   }
@@ -566,6 +605,11 @@ export class TaskController {
   get mapSize(): number {
     return this.map?.size ?? 0;
   }
+}
+
+/** Hidden text is always dropped; it is reported only when it reads like an instruction. */
+function looksLikeInstruction(text: string): boolean {
+  return detectInjections(text).length > 0;
 }
 
 function fieldsForPlan(plan: Plan, fields: TypedField[]): TypedField[] {

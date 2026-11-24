@@ -130,7 +130,7 @@ const RULES: Rule[] = [
   { type: 'PERSON', re: new RegExp(`\\b(?:Dear|Hi|Hello)\\s+(${NAME})(?=\\s*[,\\n])`, 'g'), group: 1 },
   {
     type: 'PERSON',
-    re: new RegExp(`\\b(?:Name|Full name|Candidate|Applicant|Employee name|Account holder|Holder name|Tenant|Landlord|Lessor|Lessee)\\s*[:\\-]\\s*(${NAME})`, 'gi'),
+    re: new RegExp(`\\b(?:Name|Full name|Candidate|Applicant|Employee name|Account holder|Holder name|Tenant|Landlord|Lessor|Lessee|From|To|Cc)\\s*[:\\-]\\s*(${NAME})`, 'gi'),
     group: 1,
     check: (v) => /^[A-Z]/.test(v),
   },
@@ -197,6 +197,41 @@ export function locateSpans(text: string, found: { text: string; type: TagType }
       if (i < 0) break;
       spans.push({ start: i, end: i + needle.length, type: f.type, text: needle, by: 'model' });
       from = i + needle.length;
+    }
+  }
+  return spans;
+}
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Pattern for a known value: whole words, case-insensitive, flexible whitespace/separators for numbers. */
+export function knownValuePattern(value: string): RegExp | null {
+  const v = value.trim();
+  if (v.length < 3) return null;
+  const digits = v.replace(/\D/g, '');
+  if (digits.length >= 6 && digits.length >= v.replace(/\s/g, '').length - 4) {
+    // Numbers: allow any spacing/dashes between digits ("98765 43210" == "9876543210").
+    const core = (digits.length > 10 && /^\+?\s*91/.test(v) ? digits.slice(-10) : digits).split('').join('[\\s-]?');
+    return new RegExp(`(?<!\\d)${core}(?!\\d)`, 'g');
+  }
+  const body = v.split(/\s+/).map(escapeRe).join('\\s+');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu');
+}
+
+/**
+ * Spans for values the user's vault already holds: they are private wherever they appear
+ * (a city or a college name in an email gets a tag too).
+ */
+export function knownValueSpans(text: string, known: { value: string; type: TagType }[]): Span[] {
+  const spans: Span[] = [];
+  for (const k of known) {
+    const re = knownValuePattern(k.value);
+    if (!re) continue;
+    for (const m of text.matchAll(re)) {
+      const start = m.index ?? 0;
+      spans.push({ start, end: start + m[0].length, type: k.type, text: m[0], by: 'rules' });
     }
   }
   return spans;

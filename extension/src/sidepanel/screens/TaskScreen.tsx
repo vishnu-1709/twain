@@ -15,6 +15,10 @@ export interface TaskScreenProps {
   onChain?: () => void;
   chainTitle?: string | null;
   totalLeaks: number;
+  onOpenLink?: (href: string) => void;
+  document?: { name: string } | null;
+  onDropFile?: (file: File) => void;
+  onClearDocument?: () => void;
 }
 
 export function TaskScreen(props: TaskScreenProps) {
@@ -23,6 +27,7 @@ export function TaskScreen(props: TaskScreenProps) {
   const [request, setRequest] = useState('');
   const [startError, setStartError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [over, setOver] = useState(false);
 
   useEffect(() => controller.subscribe(setState), [controller]);
 
@@ -57,6 +62,14 @@ export function TaskScreen(props: TaskScreenProps) {
             </button>
           </div>
         ) : null}
+        {props.document ? (
+          <p class="notice ok" data-testid="dropped-doc">
+            Document: {props.document.name}. Read on this laptop.{' '}
+            <button class="btn small link" onClick={props.onClearDocument}>
+              {copy.common.close}
+            </button>
+          </p>
+        ) : null}
         <form
           class="card"
           onSubmit={(e) => {
@@ -79,6 +92,24 @@ export function TaskScreen(props: TaskScreenProps) {
           ) : (
             <p class="muted">{copy.home.noPage}</p>
           )}
+          {props.onDropFile ? (
+            <div
+              class={`drop${over ? ' over' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setOver(true);
+              }}
+              onDragLeave={() => setOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(false);
+                const f = e.dataTransfer?.files?.[0];
+                if (f && /pdf$/i.test(f.type || f.name)) props.onDropFile!(f);
+              }}
+            >
+              {copy.home.dropPdf}
+            </div>
+          ) : null}
           {startError ? <p class="notice error">{startError}</p> : null}
           <div class="btn-row">
             <button class="btn primary" type="submit" disabled={!request.trim()} data-testid="start">
@@ -149,7 +180,7 @@ export function TaskScreen(props: TaskScreenProps) {
             {state.summary.text}
           </pre>
           <span class="muted">{copy.summary.localOnly}</span>
-          {state.taskType !== 'extract_tasks' && props.onChain && state.contentTitle ? (
+          {props.onChain && state.contentTitle ? (
             <div class="btn-row">
               <button class="btn" onClick={props.onChain} data-testid="chain-start">
                 Use this to fill a form
@@ -189,6 +220,20 @@ export function TaskScreen(props: TaskScreenProps) {
               {copied ? copy.draft.copied : copy.draft.copy}
             </button>
           </div>
+        </section>
+      ) : null}
+
+      {state.links?.length && props.onOpenLink ? (
+        <section class="card" data-testid="links">
+          <h3>Linked documents</h3>
+          <div class="btn-row">
+            {state.links.slice(0, 6).map((l) => (
+              <button class="btn small" key={l.href} onClick={() => props.onOpenLink!(l.href)}>
+                Open {l.text || l.href}
+              </button>
+            ))}
+          </div>
+          <span class="muted">Opens in a new tab. Run a task there; the chain keeps values on this laptop.</span>
         </section>
       ) : null}
 

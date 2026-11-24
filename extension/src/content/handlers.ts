@@ -1,6 +1,9 @@
 import type { ContentRequest } from '../shared/messages';
 import { discoverFields, type Discovery } from './forms';
 import { fillFields } from './fill';
+import { insertReply, readOpenEmail } from './gmail';
+import { readPage } from './page';
+import { scanHidden } from './domScan';
 
 export type Surface = 'gmail' | 'demo-inbox' | 'form' | 'page' | 'pdf';
 
@@ -46,7 +49,18 @@ export async function handleContentRequest(req: ContentRequest, doc: Document, w
       const results = fillFields(req.fills, st.discovery.registry, win);
       return { ok: results.every((r) => r.ok || r.reason === 'never_fill'), results };
     }
-    default:
-      return { ok: false, error: 'not_implemented' };
+    case 'twain/readPage': {
+      const r = readPage(doc, win);
+      return { ok: true, url: win.location.href, origin: win.location.origin, title: r.title, text: r.text, truncated: r.truncated, findings: r.scan.findings.slice(0, 50), links: r.links };
+    }
+    case 'twain/readEmail': {
+      const r = readOpenEmail(doc, win);
+      if (!r) return { ok: false, error: 'no_email' };
+      return { ok: true, origin: win.location.origin, subject: r.subject, sender: r.sender, body: r.body, links: r.links, findings: r.findings.slice(0, 50), strategy: r.strategy };
+    }
+    case 'twain/insertDraft':
+      return insertReply(doc, win, req.text);
+    case 'twain/scanDom':
+      return { ok: true, findings: scanHidden(doc.body ?? doc.documentElement, win).findings.slice(0, 50) };
   }
 }

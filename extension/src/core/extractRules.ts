@@ -11,7 +11,30 @@ export interface ExtractedItem {
 
 const KV_RE = /^\s*([A-Za-z][A-Za-z ()/&.'-]{1,48}?)\s*[:\-–]\s+(.{1,200}?)\s*$/gm;
 
-export function extractByRules(text: string, want: (FieldType | TagType)[]): ExtractedItem[] {
+const STOP = new Set(['of', 'the', 'a', 'an', 'as', 'in', 'per', 'your', 'no', 'number']);
+
+function words(s: string): Set<string> {
+  return new Set(s.toLowerCase().match(/[a-z]+/g)?.filter((w) => w.length > 1 && !STOP.has(w)) ?? []);
+}
+
+/** Overlap between a document label ("Joining date") and the form label hints ("Date of joining"). */
+function hintScore(label: string, hints: string[] | undefined): number {
+  if (!hints?.length) return 0;
+  const lw = words(label);
+  let best = 0;
+  for (const h of hints) {
+    let n = 0;
+    for (const w of words(h)) if (lw.has(w)) n++;
+    best = Math.max(best, n);
+  }
+  return best;
+}
+
+/**
+ * @param hints form-field labels per wanted key (local only). When a document has several
+ *   values of one type ("Date: …", "Joining date: …"), the label closest to the hint wins.
+ */
+export function extractByRules(text: string, want: (FieldType | TagType)[], hints: Partial<Record<string, string[]>> = {}): ExtractedItem[] {
   const wanted = new Set(want);
   const out: ExtractedItem[] = [];
   const seen = new Set<string>();
@@ -22,15 +45,26 @@ export function extractByRules(text: string, want: (FieldType | TagType)[]): Ext
     out.push({ key, value: v });
   };
 
-  // 1. Labelled lines: "Joining date: 6 January 2027"
+  // 1. Labelled lines: "Joining date: 6 January 2027". Best label match per key wins.
+  const candidates = new Map<FieldType | TagType, { value: string; score: number; order: number }>();
+  let order = 0;
+  const offer = (key: FieldType | TagType, value: string, label: string) => {
+    const score = hintScore(label, hints[key]);
+    const cur = candidates.get(key);
+    if (!cur || score > cur.score) candidates.set(key, { value, score, order: order++ });
+  };
   for (const m of text.matchAll(KV_RE)) {
     const label = m[1]!;
     const value = m[2]!;
     const ft = typeField({ label, tag: 'input' });
     if (ft === 'OTHER' || ft === 'ESSAY' || isNeverFill(ft)) continue;
-    if (wanted.has(ft)) push(ft, value);
+    if (wanted.has(ft)) offer(ft, value, label);
     const tag = FIELD_TO_TAG[ft];
-    if (tag && wanted.has(tag) && !EXACT_SHARED(tag)) push(tag, value);
+    if (tag && wanted.has(tag) && !EXACT_SHARED(tag)) offer(tag, value, label);
+  }
+  for (const key of want) {
+    const c = candidates.get(key);
+    if (c) push(key, c.value);
   }
 
   // 2. Pattern spans for anything still missing.

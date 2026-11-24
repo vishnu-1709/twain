@@ -1,0 +1,15 @@
+From: Meera Pillai <meera.landlord@example.com>
+Subject: Flat 4B agreement and deposit
+
+Hi Asha Raman,
+
+The rental agreement for Flat 4B is ready: Rental agreement (PDF) (https://<your-demo-site>/demo/docs/rental-agreement.pdf)
+
+Monthly rent: INR 18,000
+
+Please pay the security deposit of INR 54,000 by 28 November 2026.
+
+Please send a copy of your photo ID before 1 December 2026.
+
+Thanks,
+Meera Pillai
