@@ -2,12 +2,15 @@ import { useEffect, useState } from 'preact/hooks';
 import type { SelfTestRow } from '../../ai/selfTest';
 import { copy } from '../../shared/copy';
 import { Badge } from '../components/ui';
+import type { StrictSetting } from '../controller';
 
 export type Theme = 'system' | 'light' | 'dark';
 
 export interface SettingsProps {
   theme: Theme;
   onTheme: (t: Theme) => void;
+  strict: StrictSetting;
+  onStrict: (s: StrictSetting) => void;
   autoLockMinutes: number;
   onAutoLock: (m: number) => void;
   onClearData: () => void;
@@ -39,6 +42,15 @@ export function SettingsScreen(p: SettingsProps) {
             <label key={t} style={{ display: 'flex', gap: '8px' }}>
               <input type="radio" name="theme" checked={p.theme === t} onChange={() => p.onTheme(t)} />
               {copy.settings.themes[t]}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: '6px' }}>
+          <legend class="kicker">{copy.strict.setting}</legend>
+          {(['auto', 'always', 'off'] as StrictSetting[]).map((s) => (
+            <label key={s} style={{ display: 'flex', gap: '8px' }}>
+              <input type="radio" name="strict" checked={p.strict === s} onChange={() => p.onStrict(s)} data-testid={`strict-${s}`} />
+              {copy.strict.settings[s]}
             </label>
           ))}
         </fieldset>

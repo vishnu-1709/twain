@@ -54,14 +54,14 @@ describe('offline (F24)', () => {
 });
 
 describe('no Nano (F25)', () => {
-  it('rules-only redaction, cloud field typing on redacted labels, reduced-privacy badge', async () => {
+  it('rules-only redaction and field typing (labels never go to the cloud), reduced-privacy badge', async () => {
     const { ctl, backend } = await kyc({ onDevice: 'unavailable' });
     const st = await ctl.start('Fill this form from my vault');
     expect(st.reducedPrivacy).toBe(true);
     expect(st.notes).toContain(copy.status.noNano);
     expect(backend.calls.some((c) => c.mode === 'ONLY_ON_DEVICE')).toBe(false);
-    const typing = backend.calls.find((c) => c.job === 'field_typing')!;
-    expect(typing.source).toBe('cloud');
+    expect(backend.calls.some((c) => c.job === 'field_typing')).toBe(false);
+    expect(st.review.find((r) => r.label.startsWith('PAN'))!.fieldType).toBe('PAN');
     for (const c of st.cloud) for (const v of [PERSONA.PAN!, PERSONA.FULL_NAME!]) expect(c.text).not.toContain(v);
     expect(st.leakCount).toBe(0);
   });

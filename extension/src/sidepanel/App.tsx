@@ -15,7 +15,7 @@ import { runComparison } from './compare';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistedPlanCache } from './planCacheStore';
 import { StatusLine, statusFor } from './components/StatusLine';
-import { TaskController, type PageBridge } from './controller';
+import { TaskController, type PageBridge, type StrictSetting } from './controller';
 import { readPdfFile } from './pdf';
 import { AuditScreen } from './screens/AuditScreen';
 import { CompareScreen } from './screens/CompareScreen';
@@ -87,6 +87,8 @@ export function App() {
   const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
   const [autoLock, setAutoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
   const [theme, setTheme] = useState<Theme>('system');
+  const [strict, setStrict] = useState<StrictSetting>('auto');
+  const strictRef = useRef<StrictSetting>('auto');
   const [leaks, setLeaks] = useState(0);
   const [droppedDoc, setDroppedDoc] = useState<{ name: string } | null>(null);
   const [chainTitle, setChainTitle] = useState<string | null>(null);
@@ -108,6 +110,7 @@ export function App() {
         audit,
         online: () => navigator.onLine,
         planCache,
+        strictMode: () => strictRef.current,
       }),
     [backend, audit],
   );
@@ -170,7 +173,10 @@ export function App() {
     void Vault.exists(store).then(setVaultExists);
     void refreshSurface();
     void chrome.storage.local.get(['ui', 'settings']).then((r) => {
-      const t = (r.ui as { theme?: Theme } | undefined)?.theme ?? 'system';
+      const ui = r.ui as { theme?: Theme; strict?: StrictSetting } | undefined;
+      const t = ui?.theme ?? 'system';
+      strictRef.current = ui?.strict ?? 'auto';
+      setStrict(strictRef.current);
       setTheme(t);
       applyTheme(t);
       const m = (r.settings as { autoLockMinutes?: number } | undefined)?.autoLockMinutes;
@@ -266,7 +272,13 @@ export function App() {
         onTheme={(t) => {
           setTheme(t);
           applyTheme(t);
-          void chrome.storage.local.set({ ui: { theme: t } });
+          void chrome.storage.local.set({ ui: { theme: t, strict: strictRef.current } });
+        }}
+        strict={strict}
+        onStrict={(s) => {
+          strictRef.current = s;
+          setStrict(s);
+          void chrome.storage.local.set({ ui: { theme, strict: s } });
         }}
         autoLockMinutes={autoLock}
         onAutoLock={(m) => {

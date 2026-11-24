@@ -21,6 +21,35 @@ the live Firebase AI Logic + Gemini Nano build before they can be confirmed.
 | Web pages, emails, PDFs | **untrusted** | – |
 | Firestore (sync, TODO(setup)) | honest-but-curious storage | ciphertext only |
 
+## Privacy without Nano
+
+Gemini Nano is not on every laptop. Without it Twain adds no other local model; it relies on
+exact matching, rules and the user.
+
+| Data | Without Nano |
+|---|---|
+| Your own details (vault match + rules) | Guaranteed |
+| IDs, numbers, emails, phones (rules) | Guaranteed |
+| Forms (cloud never reads content) | Guaranteed |
+| Other people's names/addresses in documents | Preview + user approval |
+
+- **Your own details**: every private vault value is tagged wherever it appears, with variants:
+  initials ("A. Raman"), surname-first ("Raman, Asha"), case and spacing changes, each part of the
+  address line, phone with or without +91 / 0 and any separators, IDs formatted or not, DOB in
+  common date formats (`core/vaultMatch.ts`). The golden-rule guard checks the same values, so a
+  miss stops the call instead of leaking.
+- **IDs, numbers, emails, phones**: rules with checksums (Verhoeff, Luhn) and context.
+- **Forms**: the planner gets the request and typed fields only (id, type, required). No labels,
+  no tags, no essay topics, no page or document text. Field typing runs on the device or by
+  rules, never in the cloud. Form essays are written on the device or by rules. Values come from
+  the vault or local extraction.
+- **Other people's details in documents**: rules can miss a name with no cue ("Meet Ravi Kumar").
+  Strict mode (default when Nano is missing) shows exactly what a summary, answer or reply call
+  will carry; the user can tap any word to hide it, then send or cancel. Nothing is sent without
+  approval; cancel makes the result on this laptop with rules. The REDUCED PRIVACY badge stays on.
+- The planner's own input (your typed request, redacted, plus field types) is not previewed: it
+  carries no page, email or document text.
+
 ## Threats and controls
 
 | # | Threat | Control | Where | Tested |
@@ -44,9 +73,10 @@ the live Firebase AI Logic + Gemini Nano build before they can be confirmed.
 - **Branch steering.** A page can still influence *which* of the user's own requests looks
   reasonable (for example, wording that makes "summarise" emphasise one line). Twain stops
   injected *actions* and keeps private values local; it cannot guarantee a summary is unbiased.
-- **No-Nano trade-off.** Without Gemini Nano, redaction is rules-only. Names and addresses in
-  free text without a cue ("Dear …", "Name: …") can be missed, and field typing runs in the cloud
-  on redacted labels. The panel shows REDUCED PRIVACY.
+- **No-Nano trade-off.** Without Gemini Nano, other people's names and addresses in free text
+  without a cue can be missed by rules. Strict mode previews every such call for approval; the
+  user's own details, IDs and forms stay covered (see the table above). The panel shows REDUCED
+  PRIVACY.
 - **Languages.** Only English is treated as on-device-readable until M0 confirms more. Other
   scripts stop and ask; continuing uses rules only (names may not be caught).
 - **Same person, different spellings** get different tags ("Asha Raman" vs "A. Raman").

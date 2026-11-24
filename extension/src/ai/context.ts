@@ -1,4 +1,4 @@
-import type { TagType } from '../core/types';
+import type { FieldType } from '../core/types';
 import { QuotaError, TIMEOUTS, type Availability, type CallOptions, type ModelBackend } from './models';
 import type { PlanCacheStore } from './planCache';
 
@@ -8,8 +8,8 @@ export interface AiContext {
   availability: Availability;
   /** Raw values in the current task (for the golden-rule guard). */
   rawValues: () => string[];
-  /** Values the vault holds, redacted wherever they appear. */
-  knownValues?: () => { value: string; type: TagType }[];
+  /** The unlocked vault: its private values are redacted wherever they appear, with variants. */
+  vaultEntries?: () => Partial<Record<FieldType, string>>;
   onAttempt?: CallOptions['onAttempt'];
   now?: () => number;
   /** Override model timeouts (tests). */
@@ -20,6 +20,22 @@ export interface AiContext {
   planCache?: PlanCacheStore;
   /** Page scope for the plan cache, e.g. origin + path. */
   cacheScope?: string;
+  /**
+   * Strict mode: called before any cloud-capable call that carries page, email or document text.
+   * Returns the (possibly edited) text to send, or null if the user cancelled.
+   */
+  reviewCloud?: (r: CloudReview) => Promise<CloudReviewResult | null>;
+}
+
+export interface CloudReview {
+  job: string;
+  instruction: string;
+  content: string;
+}
+
+export interface CloudReviewResult {
+  instruction: string;
+  content: string;
 }
 
 export function timeoutsOf(ctx: AiContext): { onDevice: number; cloud: number } {
@@ -55,7 +71,7 @@ export function canUseAny(ctx: AiContext): boolean {
 }
 
 /** Short reason for a fallback, for the UI and audit. */
-export type FallbackReason = 'offline' | 'quota' | 'timeout' | 'invalid' | 'unavailable' | 'not_configured' | 'policy';
+export type FallbackReason = 'offline' | 'quota' | 'timeout' | 'invalid' | 'unavailable' | 'not_configured' | 'policy' | 'declined';
 
 export function reasonOf(e: unknown): FallbackReason {
   const n = e instanceof Error ? e.name : '';

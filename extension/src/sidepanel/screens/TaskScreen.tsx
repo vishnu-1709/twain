@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { copy } from '../../shared/copy';
 import type { TaskController, TaskState } from '../controller';
+import { CloudPreview } from '../components/CloudPreview';
 import { Badge, Findings, LeakSeal, ReviewCard, SplitView, Spinner, Stamp, TaggedText, Timeline } from '../components/ui';
 
 export type SurfaceHint = 'form' | 'email' | 'page' | 'pdf' | 'none';
@@ -135,10 +136,21 @@ export function TaskScreen(props: TaskScreenProps) {
           </div>
           <h2>{state.request}</h2>
         </div>
-        {state.reducedPrivacy ? <Badge source="reduced" /> : null}
+        <span class="btn-row">
+          {state.reducedPrivacy ? <Badge source="reduced" /> : null}
+          {state.strict ? <span class="badge high" data-testid="badge-strict">{copy.strict.badge}</span> : null}
+        </span>
       </div>
       <Timeline steps={state.timeline} />
-      {running ? <Spinner label={state.phase === 'reading' ? copy.steps.redacting : state.phase === 'planning' ? copy.steps.planning : copy.steps.running} /> : null}
+      {state.pendingCloud ? (
+        <CloudPreview
+          pending={state.pendingCloud}
+          onToggle={(s, i) => controller.toggleCloudWord(s, i)}
+          onApprove={() => controller.approveCloud()}
+          onCancel={() => controller.cancelCloud()}
+        />
+      ) : null}
+      {running && !state.pendingCloud ? <Spinner label={state.phase === 'reading' ? copy.steps.redacting : state.phase === 'planning' ? copy.steps.planning : copy.steps.running} /> : null}
       {state.notes.map((n, i) => (
         <p class="notice warn" key={i}>
           {n}

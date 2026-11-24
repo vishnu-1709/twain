@@ -152,7 +152,7 @@ describe('reader', () => {
     expect(r.fields.map((f) => f.type)).toEqual(['FULL_NAME', 'PASSWORD', 'ESSAY']);
     expect(r.fields[2]!.topic).toContain('<PAN_1>');
     expect(JSON.stringify(fake.calls)).not.toContain('ABCPR1234K');
-    expect(fake.calls[0]!.mode).toBe('PREFER_ON_DEVICE');
+    expect(fake.calls[0]!.mode).toBe('ONLY_ON_DEVICE');
   });
   it('types fields by rules with no models at all', async () => {
     const r = await typeFields([desc('f1', 'Email')], new PlaceholderMap(), { origin: 'x' }, await ctxFor(new NoModelBackend()));

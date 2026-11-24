@@ -40,9 +40,10 @@ Tagline: "Device and cloud work together. Your secrets never meet the cloud."
 |---|---|---|---|
 | Private-span detection (names, addresses) | `ONLY_ON_DEVICE` | rules only | raw |
 | Fact/field value extraction | `ONLY_ON_DEVICE` | rules only, else ask user | raw |
-| Form field typing (labels → types) | `PREFER_ON_DEVICE` | cloud | redacted labels |
-| Planning | `PREFER_IN_CLOUD` | Nano plans offline (simple templates) | request + tags + typed fields |
-| Drafting / summarising | `PREFER_IN_CLOUD` | Nano offline | redacted text + tags |
+| Form field typing (labels → types) | `ONLY_ON_DEVICE` | rules only (forms never send content to the cloud) | redacted labels |
+| Planning | `PREFER_IN_CLOUD` | Nano plans offline (simple templates) | request + tags + typed fields (forms: request + typed fields only) |
+| Drafting / summarising | `PREFER_IN_CLOUD` | Nano offline; strict preview + approval when no Nano | redacted text + tags |
+| Form essays | `ONLY_ON_DEVICE` | rules only | essay question + vault tags |
 Every response records where it ran (inference source) and the UI shows a badge.
 
 ## Repo structure

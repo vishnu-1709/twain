@@ -235,6 +235,24 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - Site: landing page, `install.html`, `privacy.html` (draft).
 - `npm run build` → `release/twain.zip` (production build excludes the states gallery).
 
+## Addition 1 — Privacy without Nano (done)
+- `core/vaultMatch.ts` (pure): vault values tagged everywhere with variants (initials,
+  surname-first, case/spacing, address parts, phone ±country code and separators, formatted/
+  unformatted IDs, DOB formats, email case). Generic vault words (gender, country, state, role)
+  are not treated as private; the guard and leak check use the same private set.
+  40 tests in `vaultMatch.test.ts`.
+- Content-free form path: planner input for forms = request + typed fields (id, type, required)
+  only; field typing is ONLY_ON_DEVICE or rules (was PREFER_ON_DEVICE → cloud); form essays are
+  ONLY_ON_DEVICE or rules. `contentFree.test.ts` proves no label or document text reaches any
+  cloud-capable call, with and without Nano, including the offer-letter chain.
+- Strict mode (`core/preview.ts`, controller `reviewCloud`, `CloudPreview`): default 'auto' =
+  on when Nano is unavailable; Settings: auto / always / off. Every summary/answer/reply call
+  carrying page/email/document text is shown first; tap a word to hide it; Send or Do not send.
+  Cancel = nothing sent, result made locally with rules. STRICT badge next to REDUCED PRIVACY.
+  `strict.test.ts` (8 tests).
+- CLAUDE.md mode matrix updated for the two rows this changed (field typing, form essays).
+- Coverage table added to THREAT_MODEL.md and README.
+
 ## Resume here ("continue from PROGRESS.md")
 Everything that works without keys is built and committed through M11 drafts. Next steps all
 need the human first:

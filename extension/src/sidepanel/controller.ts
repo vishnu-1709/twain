@@ -1,7 +1,8 @@
 // Task controller: one task at a time. Read (local) -> redact -> plan (tags only) -> run
 // (local) -> review -> user fills/inserts. Holds the placeholder map in memory and wipes it
 // when the task closes. No DOM, no chrome.* here: the page is reached through PageBridge.
-import type { AiContext } from '../ai/context';
+import type { AiContext, CloudReview, CloudReviewResult } from '../ai/context';
+import { applyHidden, toggleToken, tokenize, type PreviewToken } from '../core/preview';
 import { draftText } from '../ai/drafter';
 import type { Availability, ModelBackend } from '../ai/models';
 import { planTask } from '../ai/planner';
@@ -12,6 +13,7 @@ import { maskValue } from '../core/mask';
 import { PlaceholderMap } from '../core/placeholders';
 import { classifyRequest, templatePlans } from '../core/planTemplates';
 import { detectSpans, knownValueSpans, mergeSpans } from '../core/redactor';
+import { privateVaultValues, vaultSpans } from '../core/vaultMatch';
 import { releaseHeld, runPlan, type DraftOutput, type ProposedFill, type RunnerAdapters } from '../core/runner';
 import { truncate, normaliseWhitespace, MAX_CONTENT_CHARS } from '../core/text';
 import { parseTaskLines, type TaskItem } from '../core/tasks';
@@ -123,6 +125,10 @@ export interface TaskState {
   /** Set when Twain stopped to ask before continuing with reduced privacy. */
   consent?: { kind: 'language'; language: string };
   links?: { text: string; href: string }[];
+  /** Strict mode is on for this task: every call carrying page/email/document text is previewed. */
+  strict?: boolean;
+  /** A cloud call waiting for the user's approval (strict mode). */
+  pendingCloud?: PendingCloud;
 }
 
 export interface ControllerDeps {
@@ -137,6 +143,20 @@ export interface ControllerDeps {
   planCache?: PlanCacheStore;
   /** Test hooks: timeouts and backoff. */
   ai?: Pick<AiContext, 'timeouts' | 'maxBackoffMs'>;
+  /** Strict mode setting: 'auto' = on when Nano is unavailable (default). */
+  strictMode?: () => StrictSetting;
+}
+
+export type StrictSetting = 'auto' | 'always' | 'off';
+
+export interface PendingCloud {
+  job: string;
+  instruction: PreviewToken[];
+  content: PreviewToken[];
+}
+
+export function strictFor(setting: StrictSetting, availability: Availability): boolean {
+  return setting === 'always' || (setting === 'auto' && availability.onDevice !== 'available');
 }
 
 export interface StartOptions {
@@ -232,18 +252,15 @@ export class TaskController {
     this.emit();
   }
 
+  /** Private vault values (the guard and leak check look for these). */
   private vaultValues(): string[] {
-    const v = this.deps.vault();
-    if (!v || v.isLocked) return [];
-    return Object.values(v.entries()).filter((x): x is string => Boolean(x));
+    return privateVaultValues(this.vaultEntries());
   }
 
-  private knownValues(): { value: string; type: TagType }[] {
+  private vaultEntries(): Partial<Record<FieldType, string>> {
     const v = this.deps.vault();
-    if (!v || v.isLocked) return [];
-    return Object.entries(v.entries())
-      .map(([k, value]) => ({ value: value ?? '', type: FIELD_TO_TAG[k as FieldType] }))
-      .filter((x): x is { value: string; type: TagType } => Boolean(x.value && x.type));
+    if (!v || v.isLocked) return {};
+    return v.entries();
   }
 
   private aiContext(availability: Availability): AiContext {
@@ -252,9 +269,10 @@ export class TaskController {
       backend: this.deps.backend,
       availability,
       rawValues: () => [...map.rawValues(), ...this.vaultValues()],
-      knownValues: () => this.knownValues(),
+      vaultEntries: () => this.vaultEntries(),
       ...(this.deps.planCache ? { planCache: this.deps.planCache } : {}),
       ...(this.deps.ai ?? {}),
+      ...(strictFor(this.deps.strictMode?.() ?? 'auto', availability) ? { reviewCloud: (r: CloudReview) => this.requestReview(r) } : {}),
       now: this.now,
       onAttempt: (a) => {
         if (!this.auditTask || !this.state) return;
@@ -285,7 +303,7 @@ export class TaskController {
     const map = new PlaceholderMap();
     this.map = map;
     const taskType = classifyRequest(request);
-    const redactedRequest = map.redact(request, mergeSpans(detectSpans(request), knownValueSpans(request, this.knownValues())), { source: 'user', origin: 'user' });
+    const redactedRequest = map.redact(request, mergeSpans(detectSpans(request), vaultSpans(request, this.vaultEntries())), { source: 'user', origin: 'user' });
     const availability = await this.deps.availability();
     const reducedPrivacy = availability.onDevice !== 'available' || Boolean(opts.allowReducedPrivacy);
     this.auditTask = this.deps.audit.start({ request: redactedRequest, taskType, surface: '', at: this.now() });
@@ -305,6 +323,7 @@ export class TaskController {
       leakCount: 0,
       reducedPrivacy,
       chain: Boolean(this.chainSource),
+      strict: strictFor(this.deps.strictMode?.() ?? 'auto', availability),
     };
     if (this.deps.online && !this.deps.online()) this.state.notes.push(copy.status.offline);
     this.emit();
@@ -406,12 +425,15 @@ export class TaskController {
     const vaultTypes = vault && !vault.isLocked ? vault.types() : [];
     if (taskType === 'fill_form' && (!vault || vault.isLocked)) st.notes.push(copy.errors.vaultLocked);
     const contentSource = content?.source;
+    // Content-free form path: for forms the planner gets the request and typed fields only.
+    // No tags, no labels, no essay topics, no page or document text.
+    const formPath = taskType === 'fill_form';
     const planned = await planTask(
       {
         request: st.redactedRequest,
         taskType,
-        fields,
-        tags: map.tagList(),
+        fields: formPath ? fields.map((f) => ({ id: f.id, type: f.type, required: f.required })) : fields,
+        tags: formPath ? [] : map.tagList(),
         vaultTypes,
         ...(contentSource ? { contentSource } : {}),
       },
@@ -455,9 +477,11 @@ export class TaskController {
         return map.assign({ type: tag, raw, source: 'vault', origin: 'vault', fieldType: ft });
       },
       draft: async (req) => {
-        const r = await draftText(req, ai);
+        // Form essays are written from the question and vault tags only, never page/document text.
+        const r = taskType === 'fill_form' ? await draftText({ ...req, content: '' }, ai, { localOnly: true }) : await draftText(req, ai);
         draftSource = r.source;
-        if (r.fallback && FALLBACK_NOTES[r.fallback]) st.notes.push(FALLBACK_NOTES[r.fallback]!);
+        if (r.fallback === 'declined') st.notes.push(copy.strict.notSent);
+        else if (r.fallback && FALLBACK_NOTES[r.fallback]) st.notes.push(FALLBACK_NOTES[r.fallback]!);
         return { text: r.text, source: r.source };
       },
     };
@@ -636,8 +660,52 @@ export class TaskController {
     this.emit();
   }
 
+  // ---------- strict mode
+
+  private reviewResolve: ((r: CloudReviewResult | null) => void) | null = null;
+
+  private requestReview(r: CloudReview): Promise<CloudReviewResult | null> {
+    if (!this.state) return Promise.resolve(null);
+    this.reviewResolve?.(null);
+    this.state.pendingCloud = { job: r.job, instruction: tokenize(r.instruction), content: tokenize(r.content) };
+    this.emit();
+    return new Promise((resolve) => {
+      this.reviewResolve = resolve;
+    });
+  }
+
+  /** Hide or show one word of the pending cloud call. */
+  toggleCloudWord(section: 'instruction' | 'content', index: number): void {
+    const p = this.state?.pendingCloud;
+    if (!p) return;
+    p[section] = toggleToken(p[section], index);
+    this.emit();
+  }
+
+  /** Send exactly the previewed text (hidden words replaced). */
+  approveCloud(): void {
+    const p = this.state?.pendingCloud;
+    if (!p || !this.reviewResolve) return;
+    const resolve = this.reviewResolve;
+    this.reviewResolve = null;
+    delete this.state!.pendingCloud;
+    this.emit();
+    resolve({ instruction: applyHidden(p.instruction), content: applyHidden(p.content) });
+  }
+
+  /** Do not send. The step falls back to rules on this laptop. */
+  cancelCloud(): void {
+    if (!this.reviewResolve) return;
+    const resolve = this.reviewResolve;
+    this.reviewResolve = null;
+    if (this.state) delete this.state.pendingCloud;
+    this.emit();
+    resolve(null);
+  }
+
   /** Close the task: wipe the placeholder map (golden rule 8). */
   close(): void {
+    this.cancelCloud();
     if (this.state && !['filled', 'done', 'error', 'cancelled'].includes(this.state.phase)) {
       this.state.phase = 'cancelled';
       this.finishAudit('cancelled');

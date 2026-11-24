@@ -5,7 +5,7 @@ import { rulesDraft } from '../core/rulesDraft';
 import type { DraftRequest } from '../core/runner';
 import type { InferenceSource } from '../core/types';
 import { callModel, GoldenRuleError } from './models';
-import { callOptions, canUseAny, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
+import { callOptions, canUseAny, canUseOnDevice, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
 import { getPrompt } from './prompts';
 
 const MAX_DRAFT_CONTENT = 6000;
@@ -26,14 +26,23 @@ export function drafterPrompt(req: DraftRequest): string {
 export async function draftText(
   req: DraftRequest,
   ctx: AiContext,
+  opts: { localOnly?: boolean } = {},
 ): Promise<{ text: string; source: InferenceSource; fallback?: FallbackReason; sent?: string }> {
   if (!canUseAny(ctx)) return { text: rulesDraft(req), source: 'rules', fallback: 'unavailable' };
+  // Form essays: the question is page text, so it is answered on the device or by rules.
+  if (opts.localOnly && !canUseOnDevice(ctx)) return { text: rulesDraft(req), source: 'rules', fallback: 'unavailable' };
+  // Strict mode: the user sees exactly what this call carries, can hide words, and approves.
+  if (ctx.reviewCloud && !opts.localOnly) {
+    const ok = await ctx.reviewCloud({ job: req.target === 'reply' ? 'reply' : req.field ? 'essay' : 'summary', instruction: req.instruction, content: req.content });
+    if (!ok) return { text: rulesDraft(req), source: 'rules', fallback: 'declined' };
+    req = { ...req, instruction: ok.instruction, content: ok.content };
+  }
   const prompt = drafterPrompt(req);
   try {
     const r = await withQuotaRetry(ctx, () => callModel(
       {
         job: 'draft',
-        mode: 'PREFER_IN_CLOUD',
+        mode: opts.localOnly ? 'ONLY_ON_DEVICE' : 'PREFER_IN_CLOUD',
         rawAllowed: false,
         schema: DraftOutputSchema,
         system: getPrompt('drafter_system'),

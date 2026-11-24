@@ -1,6 +1,7 @@
 // Mock UI states (demo persona only) for the states gallery and UI tests.
 import type { AuditTask } from '../core/audit';
 import type { TaskItem } from '../core/tasks';
+import { toggleToken, tokenize } from '../core/preview';
 import { copy } from '../shared/copy';
 import type { ComparisonResult } from './compare';
 import type { TaskState, TimelineStep } from './controller';
@@ -86,6 +87,22 @@ export const STATES: Record<string, TaskState> = {
   'no-nano': { ...base, reducedPrivacy: true, notes: [copy.status.noNano], timeline: tl(['done', 'done', 'done', 'active'], ['rules', 'cloud', 'rules']) },
   quota: { ...base, notes: [copy.status.quota], timeline: tl(['done', 'done', 'done', 'active'], ['on-device', 'rules', 'on-device']) },
   language: { ...base, taskType: 'summarise', review: [], notes: [copy.status.language('Hindi')], reducedPrivacy: true },
+  'strict-preview': {
+    ...base,
+    taskType: 'summarise',
+    request: 'Summarise this page',
+    phase: 'running',
+    review: [],
+    reducedPrivacy: true,
+    strict: true,
+    notes: [copy.status.noNano],
+    timeline: tl(['done', 'done', 'active'], ['rules', 'cloud']),
+    pendingCloud: {
+      job: 'summary',
+      instruction: tokenize('Summarise in at most 5 short bullet points.'),
+      content: toggleToken(tokenize('Meet Ravi Kumar at the north gate on Friday. Bring <ID_1> and two photos.'), 2),
+    },
+  },
   error: { ...base, phase: 'error', review: [], error: copy.errors.noForm, timeline: tl(['error']) },
 };
 

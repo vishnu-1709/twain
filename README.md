@@ -12,6 +12,21 @@ final click. Always.
 
 <!-- TODO(setup): GIF of the attack demo (naive agent hijacked vs Twain BLOCKED) -->
 
+## Privacy without Nano
+
+No extra local model is needed. Without Gemini Nano:
+
+| Data | Without Nano |
+|---|---|
+| Your own details (vault match + rules) | Guaranteed |
+| IDs, numbers, emails, phones (rules) | Guaranteed |
+| Forms (cloud never reads content) | Guaranteed |
+| Other people's names/addresses in documents | Preview + user approval |
+
+Strict mode is on by default when Nano is missing: before any call that carries page, email
+or document text, Twain shows exactly what will be sent, you can tap words to hide them, and
+nothing goes out until you approve. Details: [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md).
+
 ## How it works
 
 ```mermaid
@@ -31,9 +46,10 @@ flowchart LR
 |---|---|---|---|
 | Private-span detection | `ONLY_ON_DEVICE` | rules only | raw |
 | Value extraction | `ONLY_ON_DEVICE` | rules only, else ask | raw |
-| Form field typing | `PREFER_ON_DEVICE` | cloud | redacted labels |
+| Form field typing | `ONLY_ON_DEVICE` | rules (never cloud) | redacted labels |
 | Planning | `PREFER_IN_CLOUD` | saved / template plans | request + tags + typed fields |
-| Drafting / summarising | `PREFER_IN_CLOUD` | Nano offline, rules | redacted text + tags |
+| Drafting / summarising | `PREFER_IN_CLOUD` (+ strict preview without Nano) | Nano offline, rules | redacted text + tags |
+| Form essays | `ONLY_ON_DEVICE` | rules (never cloud) | question + vault tags |
 
 Every step shows where it ran (ON DEVICE / CLOUD / RULES) and the leak seal counts personal
 values sent to the cloud. It should always read 0.

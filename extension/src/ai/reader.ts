@@ -3,7 +3,8 @@
 import { essayTopic, typeField } from '../core/fieldTyper';
 import { extractByRules } from '../core/extractRules';
 import type { PlaceholderMap } from '../core/placeholders';
-import { detectSpans, knownValueSpans, locateSpans, mergeSpans } from '../core/redactor';
+import { detectSpans, locateSpans, mergeSpans } from '../core/redactor';
+import { vaultSpans } from '../core/vaultMatch';
 import { ExtractionOutputSchema, FieldTypingOutputSchema, SpansOutputSchema } from '../core/schemas';
 import { chunk } from '../core/text';
 import {
@@ -26,7 +27,7 @@ import { getPrompt } from './prompts';
 const MAX_CHUNKS = 6;
 
 export async function findPrivateSpans(raw: string, ctx: AiContext): Promise<{ spans: Span[]; source: InferenceSource; fallback?: FallbackReason }> {
-  const rules = mergeSpans(detectSpans(raw), knownValueSpans(raw, ctx.knownValues?.() ?? []));
+  const rules = mergeSpans(detectSpans(raw), vaultSpans(raw, ctx.vaultEntries?.() ?? {}));
   if (!canUseOnDevice(ctx)) return { spans: rules, source: 'rules', fallback: 'unavailable' };
   try {
     const found: { text: string; type: TagType }[] = [];
@@ -62,7 +63,7 @@ export interface TypedFieldsResult {
   fallback?: FallbackReason;
 }
 
-/** Field typing: PREFER_ON_DEVICE with redacted labels; rules as fallback. */
+/** Field typing: on the device (ONLY_ON_DEVICE, redacted labels) or rules. Never the cloud. */
 export async function typeFields(
   descriptors: FieldDescriptor[],
   map: PlaceholderMap,
@@ -73,7 +74,7 @@ export async function typeFields(
   const rulesTypes: Record<string, FieldType> = {};
   for (const d of descriptors) {
     const label = d.label || d.placeholder || d.name;
-    const spans = mergeSpans(detectSpans(label), knownValueSpans(label, ctx.knownValues?.() ?? []));
+    const spans = mergeSpans(detectSpans(label), vaultSpans(label, ctx.vaultEntries?.() ?? {}));
     redactedLabels[d.id] = map.redact(label, spans, { source: 'page', origin: meta.origin }).slice(0, 160);
     rulesTypes[d.id] = typeField({
       label: d.label,
@@ -98,7 +99,8 @@ export async function typeFields(
       return f;
     });
 
-  if (!canUseAny(ctx) || descriptors.length === 0) {
+  // Labels are page text: they are typed on the device or by rules, never in the cloud.
+  if (!canUseOnDevice(ctx) || descriptors.length === 0) {
     return { fields: build({}), redactedLabels, source: 'rules', ...(descriptors.length ? { fallback: 'unavailable' as const } : {}) };
   }
   const lines = descriptors.map((d) => `${d.id}: "${redactedLabels[d.id]}" (${d.tag}${d.inputType && d.tag === 'input' ? ` ${d.inputType}` : ''})`);
@@ -106,7 +108,7 @@ export async function typeFields(
     const r = await callModel(
       {
         job: 'field_typing',
-        mode: 'PREFER_ON_DEVICE',
+        mode: 'ONLY_ON_DEVICE',
         rawAllowed: false,
         schema: FieldTypingOutputSchema,
         system: getPrompt('reader_fields_system'),
