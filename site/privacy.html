@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Twain privacy policy</title>
+    <link rel="icon" href="assets/icon-128.png" />
+    <link rel="stylesheet" href="assets/site.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <p class="kicker">Privacy policy · Draft · Last updated 24 November 2026</p>
+      <h1>Privacy</h1>
+      <p>Twain is a Chrome extension that helps with email, documents and forms. It is built so that your personal details stay on your laptop.</p>
+
+      <h2>What stays on your laptop</h2>
+      <ul>
+        <li>Your vault (name, contact details, address, date of birth, PAN, Aadhaar, bank details). It is encrypted on your laptop with a key made from your passphrase (AES-GCM, PBKDF2-SHA256 with 600,000 iterations). The key is kept in memory only and is wiped when the vault locks.</li>
+        <li>The text of pages, emails and PDFs you ask Twain to work on. It is read on your laptop. Private details are replaced with tags such as <span class="mono">&lt;PAN_1&gt;</span> before anything else happens.</li>
+        <li>Your tasks list and the audit log. They are encrypted with your vault key.</li>
+        <li>The mapping between tags and real values. It exists in memory for one task and is then wiped.</li>
+      </ul>
+
+      <h2>What may go to the cloud</h2>
+      <p>When the cloud model is used (Google Firebase AI Logic), it receives only: your request with private details replaced by tags, a list of form field types (for example <span class="mono">f1: FULL_NAME</span>), and redacted text with tags. It never receives raw page, email or document text, and never your real values. Twain checks every cloud-bound request for real values and stops if it finds one. The audit log shows exactly what was sent.</p>
+      <p>Firebase App Check and anonymous sign-in are used to protect the service from abuse. They do not carry your personal details.</p>
+
+      <h2>Sync (optional, not yet enabled)</h2>
+      <p>If you turn on sync, only encrypted data is stored in Google Cloud Firestore under your account. The service cannot read it. Without your passphrase or recovery code it cannot be opened, by anyone, including us.</p>
+
+      <h2>What Twain never does</h2>
+      <ul>
+        <li>It never submits a form or sends an email. You do.</li>
+        <li>It never fills passwords, one-time codes, card numbers or CVV.</li>
+        <li>It never sells or shares data, and has no analytics or ads.</li>
+      </ul>
+
+      <h2>Site access</h2>
+      <p>Twain reads Gmail and its demo site by default. Any other site needs your permission, per site, which you can remove in Settings.</p>
+
+      <h2>Deleting your data</h2>
+      <p>Settings → <em>Clear all local data</em> deletes the vault, tasks and log from your laptop. Removing the extension does the same.</p>
+
+      <h2>Contact</h2>
+      <p class="note">TODO(setup): add a contact address for privacy questions before publishing.</p>
+      <p class="note"><a href="index.html">Back to Twain</a></p>
+    </main>
+  </body>
+</html>

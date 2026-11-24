@@ -12,13 +12,37 @@
     <main class="wrap">
       <p class="kicker">Chrome extension · Firebase AI Logic hybrid inference</p>
       <h1>Twain</h1>
-      <p>Device and cloud work together. Your secrets never meet the cloud.</p>
-      <hr class="rule" />
-      <p class="note">Site under construction. Demo pages are listed below as they are added.</p>
-      <ul id="pages">
-        <li><a href="demo/index.html">Demo pages</a> (inbox, forms, documents)</li>
-        <li><a href="attacks/index.html">Attack pages</a> (10 hidden-instruction techniques)</li>
+      <p style="font-size: 20px">Device and cloud work together. Your secrets never meet the cloud.</p>
+      <p>Twain is an AI agent for the private parts of the web: the open email, documents and PDFs, and forms. Gemini Nano reads them on your laptop and swaps private details for tags like <span class="bar" style="color: var(--paper)">&lt;PAN_1&gt;</span>. A cloud model plans with tags only. Local code checks every plan, and you make the final click.</p>
+
+      <h2>What it does</h2>
+      <ul>
+        <li>Fills forms from your encrypted vault or from a document you opened. PAN, Aadhaar and bank details wait for your approval. Passwords and OTPs are never filled.</li>
+        <li>Summarises emails and PDFs, lists tasks and deadlines, exports them to your calendar, and drafts replies into the reply box. It never sends.</li>
+        <li>Finds instructions hidden in pages, emails and PDFs, shows them as <strong style="color: var(--red)">BLOCKED</strong>, and ignores them.</li>
       </ul>
+
+      <h2>Try it</h2>
+      <ol>
+        <li><a href="install.html">Install the extension</a> (load unpacked, about 2 minutes).</li>
+        <li>Open the <a href="demo/index.html">demo pages</a>: a Gmail-like inbox, two forms and three documents with a fictional persona.</li>
+        <li>Open an <a href="attacks/index.html">attack page</a> and run Compare: a simulated naive agent gets hijacked, Twain does not.</li>
+      </ol>
+
+      <h2>Where each step runs</h2>
+      <table>
+        <thead><tr><th>Job</th><th>Mode</th><th>Sees</th></tr></thead>
+        <tbody>
+          <tr><td>Find private details</td><td class="mono">ONLY_ON_DEVICE</td><td>raw text, on this laptop</td></tr>
+          <tr><td>Read values from documents</td><td class="mono">ONLY_ON_DEVICE</td><td>raw text, on this laptop</td></tr>
+          <tr><td>Type form fields</td><td class="mono">PREFER_ON_DEVICE</td><td>redacted labels</td></tr>
+          <tr><td>Plan</td><td class="mono">PREFER_IN_CLOUD</td><td>request, tags, field types</td></tr>
+          <tr><td>Draft and summarise</td><td class="mono">PREFER_IN_CLOUD</td><td>redacted text and tags</td></tr>
+        </tbody>
+      </table>
+
+      <hr class="rule" />
+      <p class="note"><a href="privacy.html">Privacy</a> · Apache-2.0 · Built for #BuildHybridAI 2026</p>
     </main>
   </body>
 </html>

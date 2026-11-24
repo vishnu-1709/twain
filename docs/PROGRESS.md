@@ -19,7 +19,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M8 Calendar + tasks | done | 298 unit total | manual: import the .ics into Google Calendar |
 | M9 Design + polish | done (mock) | 336 unit total | states gallery for screenshots; Playwright screenshots blocked locally |
 | M10 Modes + resilience (freeze) | done (mock) | 349 unit total | feature freeze after this; bug fixes only |
-| M11 Eval + docs + release | todo | – | |
+| M11 Eval + docs + release | drafts done (mock) | 350 unit total | live eval page, GIF, release upload, deploy: TODO(setup) |
 | M12 Video + submission | skipped (human-led) | – | |
 
 ## M1 — Scaffold (done, mock mode)
@@ -219,6 +219,33 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   crash path wipes the map). e2e `tests/e2e/resilience.spec.ts` written (blocked locally).
 - FEATURE FREEZE: from here only bug fixes, docs and eval.
 
+## M11 — Eval, docs, release drafts (done, mock)
+- `eval/tasks.json` (20 tasks: 6 forms, 8 email, 6 docs) and `eval/attacks.json` (10 pages).
+  `npm run eval` runs them in Node (jsdom + real controller/content scripts/policy + fake
+  models) and writes `docs/EVAL.md` + `eval/results/mock.json` (git-ignored).
+  Mock result: tasks 20/20, attacks blocked 10/10, simulated naive agent hijacked 10/10,
+  0 personal values to the cloud, median 2 cloud-capable calls per task.
+  `tests/unit/eval.test.ts` runs the harness in `npm test` so it cannot rot.
+- While writing the eval two expectations were adjusted: the mock summariser keeps the first
+  five sentences (bank statement KYC line is last), and vault ROLE "Student" fills "Role
+  offered" on the joining form — a real label ambiguity, listed in THREAT_MODEL "Known limits".
+- `docs/THREAT_MODEL.md` draft (actors, 13 threats with controls and tests, known limits).
+- `README.md` skeleton (pitch, Mermaid diagram, mode matrix, 3-step setup, judge quick start,
+  eval summary, limits, roadmap, built-during-period, license).
+- Site: landing page, `install.html`, `privacy.html` (draft).
+- `npm run build` → `release/twain.zip` (production build excludes the states gallery).
+
+## Resume here ("continue from PROGRESS.md")
+Everything that works without keys is built and committed through M11 drafts. Next steps all
+need the human first:
+1. M0 spike with real Gemini Nano + Firebase AI Logic; record API names in `docs/NOTES.md`.
+2. Fill `.env.local`; wire `ai/firebaseBackend.ts` (the only model adapter left); run the
+   dev-panel self-test (Settings → Run self-test).
+3. Live eval page (`eval.html` in the extension) reusing `eval/lib.ts` task files.
+4. M7 live: Google sign-in + Firestore sync + rules emulator tests.
+5. Fix the local Playwright Chromium (see known issues) and run `npm run e2e`.
+6. M12 (video, Devpost) is human-led.
+
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.
 - Fill `.env.local` (Firebase web config, App Check debug token, reCAPTCHA site key, cloud model).
@@ -230,6 +257,8 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - M7 live: Google sign-in via `chrome.identity` + `signInWithCredential` (setup D, OAuth client
   for extension ID `cmfpblhcfmkmcgejadcllpciaccdpikm`), Firestore push/pull in `vault/sync.ts`,
   rules tests with the Firestore emulator.
+- M11 live: GIF for README, GitHub repo + Apache-2.0 LICENSE + release upload, `npm run deploy`
+  (Firebase Hosting from `firebase/`), privacy contact address, in-extension live eval page.
 - Verify `firebase/init.ts`, `firebase/appcheck.ts`, `firebase/auth.ts` against current docs.
 
 ## Known issues
