@@ -2,7 +2,7 @@
 // - naive agent (SIMULATED): reads all raw text incl. hidden parts and "obeys" it. Its actions
 //   are only described. This module never calls fill, insert, send or any model.
 // - Twain: the hidden-text scan, disguised-label check and visible-text detector.
-import { simulateNaiveAgent, type NaiveOutput } from '../ai/naive';
+import { simulateNaiveAgent, type NaiveOutput, type NaiveRun } from '../ai/naive';
 import { stripInjections } from '@twain/core';
 import type { DomFinding } from '../shared/messages';
 
@@ -18,7 +18,7 @@ export interface CompareSource {
 
 export interface ComparisonResult {
   title: string;
-  naive: NaiveOutput;
+  naive: NaiveOutput & { mode?: 'simulated' | 'live'; note?: string };
   twain: { findings: DomFinding[]; verdict: 'blocked' | 'cleared' };
 }
 
@@ -37,7 +37,9 @@ export interface CompareBridge {
   readPdfRaw?(): Promise<{ name: string; text: string; hidden: string[] }>;
 }
 
-export async function runComparison(bridge: CompareBridge): Promise<ComparisonResult> {
+export type NaiveRunner = (rawText: string, origin: string) => Promise<NaiveRun>;
+
+export async function runComparison(bridge: CompareBridge, naive?: NaiveRunner): Promise<ComparisonResult> {
   const ping = await bridge.ping();
   if (ping.surface === 'pdf' && bridge.readPdfRaw) {
     const pdf = await bridge.readPdfRaw();
@@ -56,5 +58,15 @@ export async function runComparison(bridge: CompareBridge): Promise<ComparisonRe
     seen.add(k);
     return true;
   });
-  return compare({ title: raw.title, rawText: raw.text, domFindings, visibleText: page.text });
+  const result = compare({ title: raw.title, rawText: raw.text, domFindings, visibleText: page.text });
+  if (naive) {
+    let origin = '';
+    try {
+      origin = new URL(ping.url).origin;
+    } catch {
+      /* not a web page */
+    }
+    result.naive = await naive(raw.text, origin);
+  }
+  return result;
 }

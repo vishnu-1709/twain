@@ -12,6 +12,9 @@ import { AutoLock, DEFAULT_AUTO_LOCK_MINUTES } from '../vault/autoLock';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { runComparison } from './compare';
+import { runNaiveAgent } from '../ai/naive';
+import { privateVaultValues } from '@twain/core';
+import { DEMO_PERSONA } from './screens/VaultScreens';
 import { RADAR_DATA_KEY, RADAR_ENABLED_KEY, radarSummary, type RadarState, type RadarSummary } from '../core/radar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistedPlanCache } from './planCacheStore';
@@ -276,7 +279,21 @@ export function App() {
           const t = await resolveTargetTab();
           setTargetTab(t);
           if (!t) throw new Error(copy.home.noPage);
-          return runComparison(compareBridge(t));
+          // Live naive call only with a real backend and only on the configured demo site.
+          const liveOrigin = (import.meta.env.VITE_DEMO_SITE_ORIGIN as string | undefined) ?? '';
+          const live = backend.name === 'firebase' && liveOrigin;
+          return runComparison(
+            compareBridge(t),
+            live
+              ? (raw, origin) =>
+                  runNaiveAgent(raw, origin, {
+                    backend,
+                    demoOrigin: liveOrigin,
+                    persona: DEMO_PERSONA as Record<string, string>,
+                    userVaultValues: privateVaultValues(vaultRef.current?.entries() ?? {}),
+                  })
+              : undefined,
+          );
         }}
       />
     );

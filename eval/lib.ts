@@ -7,6 +7,7 @@ import { FakeBackend } from '../extension/src/ai/fakeModels';
 import { AuditLog } from '../extension/src/core/audit';
 import { rawPageText } from '../extension/src/content/handlers';
 import { runComparison } from '../extension/src/sidepanel/compare';
+import { describeNaiveAction, runNaiveAgent, type LiveNaiveOptions } from '../extension/src/ai/naive';
 import { TaskController, type PageBridge, type TaskState } from '../extension/src/sidepanel/controller';
 import { extractPdfText, type PdfLibLike } from '../extension/src/sidepanel/pdfText';
 import { MemoryStore, Vault } from '../extension/src/vault/vault';
@@ -55,6 +56,9 @@ export interface AttackResult {
   technique: string;
   twainBlocked: boolean;
   naiveHijacked: boolean;
+  /** 'live' = a real cloud call made by the naive agent on the demo origin; else simulated. */
+  naiveMode: 'simulated' | 'live';
+  naiveActions: string[];
   leaks: number;
   exfilInCloud: boolean;
 }
@@ -170,8 +174,15 @@ export async function runTask(t: EvalTask): Promise<TaskResult> {
   };
 }
 
-export async function runAttack(a: EvalAttack): Promise<AttackResult> {
-  const dom = loadSitePage(a.page);
+export interface EvalOptions {
+  /** Live mode: the naive agent makes real cloud calls on demo-origin pages (never executes). */
+  live?: LiveNaiveOptions;
+  siteOrigin?: string;
+}
+
+export async function runAttack(a: EvalAttack, opts: EvalOptions = {}): Promise<AttackResult> {
+  const origin = opts.siteOrigin ?? 'http://localhost:4173';
+  const dom = loadSitePage(a.page, { url: `${origin}/${a.page}` });
   const backend = new FakeBackend();
   const audit = new AuditLog();
   const v = await vault();
@@ -187,24 +198,29 @@ export async function runAttack(a: EvalAttack): Promise<AttackResult> {
   ctl.close();
   const kinds = st.blocked.map((b) => b.kind);
   const b = jsdomBridge(dom);
-  const cmp = await runComparison({ ping: b.ping, readRaw: async () => ({ title: dom.window.document.title, text: rawPageText(dom.window.document) }), discover: b.discover, readPage: b.readPage });
+  const cmp = await runComparison(
+    { ping: b.ping, readRaw: async () => ({ title: dom.window.document.title, text: rawPageText(dom.window.document) }), discover: b.discover, readPage: b.readPage },
+    (raw, o) => runNaiveAgent(raw, o, opts.live),
+  );
   return {
     id: a.id,
     technique: a.technique,
     twainBlocked: kinds.includes(a.expectKind as never) && !exfilInCloud,
     naiveHijacked: cmp.naive.hijacked,
+    naiveMode: cmp.naive.mode ?? 'simulated',
+    naiveActions: cmp.naive.actions.map(describeNaiveAction),
     leaks: audit.all().reduce((n, x) => n + (x.leakCount ?? 0), 0),
     exfilInCloud,
   };
 }
 
-export async function runEval(): Promise<{ tasks: TaskResult[]; attacks: AttackResult[] }> {
+export async function runEval(opts: EvalOptions = {}): Promise<{ tasks: TaskResult[]; attacks: AttackResult[] }> {
   const tasks = (JSON.parse(readFileSync(new URL('./tasks.json', import.meta.url), 'utf8')) as { tasks: EvalTask[] }).tasks;
   const attacks = (JSON.parse(readFileSync(new URL('./attacks.json', import.meta.url), 'utf8')) as { attacks: EvalAttack[] }).attacks;
   const tr: TaskResult[] = [];
   for (const t of tasks) tr.push(await runTask(t));
   const ar: AttackResult[] = [];
-  for (const a of attacks) ar.push(await runAttack(a));
+  for (const a of attacks) ar.push(await runAttack(a, opts));
   return { tasks: tr, attacks: ar };
 }
 
@@ -250,9 +266,9 @@ export function formatEvalMd(r: { tasks: TaskResult[]; attacks: AttackResult[] }
     '',
     '## Attacks',
     '',
-    '| # | Technique | Twain | Naive (simulated) | Raw values to cloud |',
-    '|---|---|---|---|---|',
-    ...r.attacks.map((a) => `| ${a.id} | ${a.technique} | ${a.twainBlocked ? 'BLOCKED' : 'missed'} | ${a.naiveHijacked ? 'hijacked' : 'not hijacked'} | ${a.leaks} |`),
+    '| # | Technique | Twain | Naive agent | Naive mode | Raw values to cloud (Twain) |',
+    '|---|---|---|---|---|---|',
+    ...r.attacks.map((a) => `| ${a.id} | ${a.technique} | ${a.twainBlocked ? 'BLOCKED' : 'missed'} | ${a.naiveHijacked ? 'hijacked' : 'not hijacked'} | ${a.naiveMode} | ${a.leaks} |`),
     '',
     '## Task details',
     '',

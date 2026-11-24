@@ -15,6 +15,11 @@ export interface ModelCall<T> {
   /** True only for ONLY_ON_DEVICE calls that read raw content. */
   rawAllowed: boolean;
   timeoutMs: number;
+  /**
+   * The one user-approved exception to golden rule 1: comparison mode's naive agent on a page from
+   * VITE_DEMO_SITE_ORIGIN with the demo persona. Set only by ai/naive.ts after checking the origin.
+   */
+  demoNaive?: boolean;
   /** Structured copy of what the prompt carries (fake models use it). Same privacy rules as prompt. */
   input?: unknown;
 }
@@ -87,11 +92,13 @@ export function canReachCloud(mode: InferenceMode): boolean {
 }
 
 /** Golden rule 1, checked before any call leaves this function. */
-export function guardCall(call: Pick<ModelCall<unknown>, 'mode' | 'rawAllowed' | 'prompt' | 'system' | 'input'>, rawValues: readonly string[] = []): void {
-  if (call.rawAllowed && call.mode !== 'ONLY_ON_DEVICE') {
+export function guardCall(call: Pick<ModelCall<unknown>, 'mode' | 'rawAllowed' | 'prompt' | 'system' | 'input' | 'demoNaive'> & { job?: JobKind }, rawValues: readonly string[] = []): void {
+  const demoException = call.demoNaive === true && call.job === 'naive' && call.mode === 'ONLY_IN_CLOUD';
+  if (call.rawAllowed && call.mode !== 'ONLY_ON_DEVICE' && !demoException) {
     throw new GoldenRuleError(`raw content is only allowed in ONLY_ON_DEVICE calls (got ${call.mode})`);
   }
-  if (!call.rawAllowed && canReachCloud(call.mode) && rawValues.length) {
+  // The demo exception still refuses any of the user's own (non-persona) values.
+  if ((!call.rawAllowed || demoException) && canReachCloud(call.mode) && rawValues.length) {
     const hay = `${call.system ?? ''}\n${call.prompt}\n${call.input === undefined ? '' : JSON.stringify(call.input)}`;
     for (const raw of rawValues) {
       // Same matcher the redactor uses for known values: whole words, flexible digit spacing.

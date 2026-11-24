@@ -96,8 +96,11 @@ from a content script for its own origin.
   Gmail's structure for the video.
 - **Hidden-text heuristics.** Text drawn over images, canvas text, and text inside cross-origin
   iframes are not analysed (frames are skipped and reported).
-- **Comparison mode is simulated.** The naive agent never calls a model; its transcript shows
-  what a naive agent following the page would do.
+- **Comparison mode.** Simulated everywhere except one case: with a live backend, on pages from
+  `VITE_DEMO_SITE_ORIGIN`, the naive agent makes one real `ONLY_IN_CLOUD` call with the raw page
+  and the fictional demo persona to show what it attempts. The guard allows this only for that
+  job and mode, and still refuses if any of the user's own non-persona vault values would be
+  sent. Its actions are listed, never executed.
 
 ## TODO(setup)
 

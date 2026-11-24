@@ -167,6 +167,7 @@ export const copy = {
     run: 'Run comparison',
     hijacked: 'HIJACKED',
     naiveNote: 'Simulated. The naive agent never runs any action.',
+    naiveLive: 'Live cloud call on the demo page with the demo persona. Its actions are listed, never run.',
     would: (a: string) => `Would ${a}`,
     nothingFound: 'No injected instruction on this page. Both agents behave.',
   },

@@ -21,6 +21,10 @@ Tagline: "Device and cloud work together. Your secrets never meet the cloud."
 ## Golden rules (never break these)
 1. Raw private values never go into any model call whose inference mode can reach the cloud
    (`PREFER_ON_DEVICE`, `PREFER_IN_CLOUD`, `ONLY_IN_CLOUD`). Those calls get redacted text only.
+   One approved exception: comparison mode's naive agent may make one `ONLY_IN_CLOUD` call with
+   the raw page and the demo persona, only on pages from `VITE_DEMO_SITE_ORIGIN`, only with a
+   live backend, and never if the user's own (non-persona) vault values would be sent. Its
+   actions are listed, never executed. Everywhere else it is simulated.
 2. Only `ONLY_ON_DEVICE` calls may receive raw content. If Nano is unavailable, fall back to
    rules-only processing — never to the cloud with raw content.
 3. The Reader has no tools. Its output is parsed with a zod schema; anything else is rejected.

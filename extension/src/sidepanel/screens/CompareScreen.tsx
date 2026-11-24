@@ -34,6 +34,7 @@ export function CompareScreen({ run }: { run: () => Promise<ComparisonResult> })
         <>
           <p class="kicker">{result.title}</p>
           <section class="card" data-testid="naive">
+            {result.naive.mode === 'live' ? <p class="notice warn" data-testid="naive-live">{copy.compare.naiveLive}</p> : null}
             <div class="card-head">
               <h3>{copy.compare.naive}</h3>
               {result.naive.hijacked ? <Stamp kind="hijacked" /> : <Stamp kind="cleared" />}

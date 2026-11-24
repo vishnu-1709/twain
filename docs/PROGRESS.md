@@ -279,6 +279,28 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   empty, no network/model calls during scans (fetch/XHR/WebSocket/EventSource/sendBeacon trapped),
   import graph of the radar code cannot reach `ai/`, `firebase/` or networking, router rules.
 
+## Fix — live naive agent on the demo site (done)
+- `ai/naive.ts` `runNaiveAgent`: with a live backend and a page from `VITE_DEMO_SITE_ORIGIN`, one
+  real `ONLY_IN_CLOUD` call with the raw page + demo persona; actions are listed (Compare tab
+  notice "Live cloud call on the demo page …"), never executed. Any other origin, no demo origin
+  configured, or the mock/none backend → simulated, no call.
+- Golden-rule guard: `demoNaive` exception only for job `naive` + `ONLY_IN_CLOUD`; it still
+  refuses if any of the user's own non-persona vault values are in the prompt. CLAUDE.md rule 1
+  and THREAT_MODEL updated.
+- Eval: `runAttack/runEval` accept `{ live, siteOrigin }` and record `naiveMode` and the naive
+  agent's actions; EVAL.md has a "Naive mode" column. Mock runs record `simulated`.
+- Tests: `naiveLive.test.ts` (7).
+
+## Next (queued, not started)
+- Fix 2: when a document is a task source, prefer document values for ROLE, ORG, DATE, AMOUNT;
+  "Ambiguous: confirm" marker in the review card when vault and document both apply; tests;
+  THREAT_MODEL known limits.
+- Side-panel redesign (two layers with a remembered "Show details" toggle, Inter everywhere,
+  mono only in tag chips, 4-step progress line, dismissible attack banner, review list with
+  toggles, privacy card with a human sentence, masked values "Only on this laptop", 360–420px),
+  then screenshots of the real KYC flow. Playwright Chromium still fails to start here
+  ("side-by-side configuration"), so screenshots need another route (see known issues).
+
 ## Resume here ("continue from PROGRESS.md")
 Everything that works without keys is built and committed through M11 drafts. Next steps all
 need the human first:
