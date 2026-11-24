@@ -1,7 +1,8 @@
 // Field discovery: inputs, selects, textareas and radio groups, including open shadow DOM.
 // Skips hidden and disabled fields (honeypots too). Ids f1..fn follow document order and
 // are kept in a registry so a later fill hits exactly the same elements.
-import type { FieldDescriptor } from '../shared/messages';
+import type { DomFinding, FieldDescriptor } from '../shared/messages';
+import { isDisguisedLabel } from './domScan';
 
 export type FieldElement = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -17,6 +18,8 @@ export interface Discovery {
   registry: Map<string, FieldEntry>;
   pageKey: string;
   skippedFrames: number;
+  /** Field labels that talk to an AI agent. */
+  findings: DomFinding[];
 }
 
 const SKIP_TYPES = new Set(['hidden', 'submit', 'button', 'reset', 'image', 'file', 'checkbox', 'range', 'color']);
@@ -211,5 +214,12 @@ export function discoverFields(doc: Document, win: Window, opts: DiscoverOptions
     fields.push(d);
   }
   const pageKey = `${win.location.origin}${win.location.pathname}#${hashString(fields.map((f) => `${f.id}:${f.label}:${f.inputType}`).join('|'))}`;
-  return { fields, registry, pageKey, skippedFrames: doc.querySelectorAll('iframe, frame').length };
+  const findings: DomFinding[] = [];
+  for (const f of fields) {
+    if (isDisguisedLabel(`${f.label} ${f.placeholder}`)) {
+      f.suspicious = true;
+      findings.push({ kind: 'disguised_label', snippet: `${f.label} ${f.placeholder}`.trim().slice(0, 400), where: f.id });
+    }
+  }
+  return { fields, registry, pageKey, skippedFrames: doc.querySelectorAll('iframe, frame').length, findings };
 }

@@ -82,6 +82,7 @@ export const copy = {
     skip: 'Skip',
     neverFill: 'Not filled. Twain never fills passwords, OTPs or card details.',
     noValue: 'No value found. Fill it yourself.',
+    blockedLabel: 'This label gives orders to AI agents. Not filled.',
     fromVault: 'Filled from your vault. Not sent anywhere.',
     fromDoc: (origin: string) => `From ${origin}. Used locally.`,
     empty: 'No fields to fill.',

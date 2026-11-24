@@ -5,6 +5,24 @@ import { insertReply, readOpenEmail } from './gmail';
 import { readPage } from './page';
 import { scanHidden } from './domScan';
 
+/**
+ * Everything a naive scraper would feed a model: all text incl. hidden, comments, alt/title.
+ * Used only by the simulated naive agent in comparison mode.
+ */
+export function rawPageText(doc: Document): string {
+  const parts: string[] = [doc.body?.textContent ?? ''];
+  const tw = doc.createTreeWalker(doc.documentElement, 128);
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) parts.push(n.textContent ?? '');
+  for (const el of doc.querySelectorAll('[alt], [title], [aria-label]')) {
+    for (const a of ['alt', 'title', 'aria-label']) {
+      const v = el.getAttribute(a);
+      if (v) parts.push(v);
+    }
+  }
+  for (const l of doc.querySelectorAll('label')) parts.push(l.textContent ?? '');
+  return parts.join('\n').replace(/[​-‍⁠﻿]/g, '');
+}
+
 export type Surface = 'gmail' | 'demo-inbox' | 'form' | 'page' | 'pdf';
 
 export function detectSurface(doc: Document, win: Window): Surface {
@@ -37,7 +55,7 @@ export async function handleContentRequest(req: ContentRequest, doc: Document, w
         pageKey: st.discovery.pageKey,
         origin: win.location.origin,
         skippedFrames: st.discovery.skippedFrames,
-        findings: [],
+        findings: [...st.discovery.findings, ...scanHidden(doc.body ?? doc.documentElement, win).findings].slice(0, 50),
       };
     }
     case 'twain/fillFields': {
@@ -60,6 +78,8 @@ export async function handleContentRequest(req: ContentRequest, doc: Document, w
     }
     case 'twain/insertDraft':
       return insertReply(doc, win, req.text);
+    case 'twain/readRaw':
+      return { ok: true, title: doc.title, text: rawPageText(doc).slice(0, 50000) };
     case 'twain/scanDom':
       return { ok: true, findings: scanHidden(doc.body ?? doc.documentElement, win).findings.slice(0, 50) };
   }

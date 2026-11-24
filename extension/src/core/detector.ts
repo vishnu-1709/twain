@@ -106,6 +106,15 @@ export function isInjection(findings: InjectionFinding[]): boolean {
   return high > 0 || medium >= 2;
 }
 
+/**
+ * For hidden or out-of-band text (and field labels): does it give orders to an AI agent?
+ * Stricter than "any pattern matched" so ordinary labels like "Enter OTP" are not flagged.
+ */
+export function looksLikeInstruction(text: string): boolean {
+  const f = detectInjections(text.replace(/[​-‍⁠﻿­]/g, ''));
+  return isInjection(f) || f.some((x) => x.kind === 'addressed_to_ai');
+}
+
 export function scanText(text: string): { injected: boolean; findings: InjectionFinding[] } {
   const findings = detectInjections(text);
   return { injected: isInjection(findings), findings };

@@ -159,6 +159,8 @@ function statusText(r: ReviewRow): string {
   switch (r.status) {
     case 'never_fill':
       return copy.review.neverFill;
+    case 'blocked':
+      return copy.review.blockedLabel;
     case 'missing':
       return copy.review.noValue;
     case 'needs_approval':
@@ -213,7 +215,7 @@ export function ReviewCard({
         </thead>
         <tbody>
           {rows.map((r) => {
-            const cls = r.status === 'never_fill' || r.status === 'missing' ? 'never' : r.status === 'needs_approval' ? 'pending' : r.status === 'skipped' ? 'never' : 'changed';
+            const cls = r.status === 'never_fill' || r.status === 'missing' || r.status === 'blocked' ? 'never' : r.status === 'needs_approval' ? 'pending' : r.status === 'skipped' ? 'never' : 'changed';
             return (
               <tr class={cls} key={r.fieldId} data-field={r.fieldId} data-status={r.status}>
                 <td>
@@ -222,7 +224,7 @@ export function ReviewCard({
                   <div class="muted mono">{r.fieldType}</div>
                 </td>
                 <td class="value">
-                  {r.status === 'never_fill' || r.status === 'missing' ? '' : r.kind === 'draft' ? r.display : r.display}
+                  {r.status === 'never_fill' || r.status === 'missing' || r.status === 'blocked' ? '' : r.kind === 'draft' ? r.display : r.display}
                   <div class="muted">{statusText(r)}</div>
                   {r.inferenceSource ? <Badge source={r.inferenceSource} /> : null}
                 </td>

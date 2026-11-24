@@ -6,13 +6,15 @@ import { initFirebase, type FirebaseStatus } from '../firebase/init';
 import { copy } from '../shared/copy';
 import { PanelEventSchema } from '../shared/messages';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
-import { chromeBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
+import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { TaskController, type PageBridge } from './controller';
 import { readPdfFile } from './pdf';
 import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
 import { SetupScreen, UnlockScreen, VaultScreen } from './screens/VaultScreens';
+import { CompareScreen } from './screens/CompareScreen';
+import { runComparison } from './compare';
 
-type Tab = 'task' | 'vault';
+type Tab = 'task' | 'vault' | 'compare';
 
 function statusLine(fb: FirebaseStatus | null, av: Availability | null): { text: string; warn: boolean } {
   if (!fb || !av) return { text: copy.common.loading, warn: false };
@@ -159,6 +161,17 @@ export function App() {
     );
   else if (!vault) body = <UnlockScreen store={store} onUnlock={setVault} />;
   else if (tab === 'vault') body = <VaultScreen vault={vault} onLock={lock} autoLockMinutes={autoLock} />;
+  else if (tab === 'compare')
+    body = (
+      <CompareScreen
+        run={async () => {
+          const t = await resolveTargetTab();
+          setTargetTab(t);
+          if (!t) throw new Error(copy.home.noPage);
+          return runComparison(compareBridge(t));
+        }}
+      />
+    );
   else
     body = (
       <TaskScreen
@@ -204,9 +217,9 @@ export function App() {
       <div>
         {vault ? (
           <nav class="tabs" role="tablist">
-            {(['task', 'vault'] as Tab[]).map((t) => (
+            {(['task', 'vault', 'compare'] as Tab[]).map((t) => (
               <button role="tab" aria-selected={tab === t} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
-                {t === 'task' ? copy.nav.home : copy.nav.vault}
+                {copy.nav[t === 'task' ? 'home' : t]}
               </button>
             ))}
           </nav>

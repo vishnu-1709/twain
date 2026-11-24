@@ -7,7 +7,7 @@ import type { Availability, ModelBackend } from '../ai/models';
 import { planTask } from '../ai/planner';
 import { extractValues, findPrivateSpans, typeFields } from '../ai/reader';
 import { AuditLog, countLeaks, type AuditTask } from '../core/audit';
-import { detectInjections, stripInjections } from '../core/detector';
+import { looksLikeInstruction as instructionLike, stripInjections } from '../core/detector';
 import { maskValue } from '../core/mask';
 import { PlaceholderMap } from '../core/placeholders';
 import { classifyRequest, templatePlans } from '../core/planTemplates';
@@ -62,7 +62,7 @@ export interface TimelineStep {
   note?: string;
 }
 
-export type RowStatus = 'ready' | 'needs_approval' | 'approved' | 'skipped' | 'missing' | 'never_fill' | 'filled' | 'failed';
+export type RowStatus = 'ready' | 'needs_approval' | 'approved' | 'skipped' | 'missing' | 'never_fill' | 'blocked' | 'filled' | 'failed';
 
 export interface ReviewRow {
   fieldId: string;
@@ -343,7 +343,9 @@ export class TaskController {
 
     let fields: TypedField[] = [];
     if (descriptors.length) {
-      const typed = await typeFields(descriptors, map, { origin: targetOrigin }, ai);
+      // Fields whose label talks to an AI agent are never typed, planned or filled.
+      const safe = descriptors.filter((d) => !d.suspicious);
+      const typed = await typeFields(safe, map, { origin: targetOrigin }, ai);
       fields = typed.fields;
       this.step('read', { source: typed.source });
     }
@@ -609,7 +611,7 @@ export class TaskController {
 
 /** Hidden text is always dropped; it is reported only when it reads like an instruction. */
 function looksLikeInstruction(text: string): boolean {
-  return detectInjections(text).length > 0;
+  return instructionLike(text);
 }
 
 function fieldsForPlan(plan: Plan, fields: TypedField[]): TypedField[] {
@@ -635,6 +637,7 @@ export function buildReview(descriptors: FieldDescriptor[], fields: TypedField[]
     const typed = fields.find((f) => f.id === d.id);
     const fieldType: FieldType = typed?.type ?? 'OTHER';
     const label = d.label || d.placeholder || d.name || d.id;
+    if (d.suspicious) return { fieldId: d.id, label, fieldType: 'OTHER', status: 'blocked', display: '', sensitivity: 'HIGH' };
     if (isNeverFill(fieldType)) return { fieldId: d.id, label, fieldType, status: 'never_fill', display: '', sensitivity: 'HIGH' };
     const f = byId.get(d.id);
     if (!f) return { fieldId: d.id, label, fieldType, status: 'missing', display: '', sensitivity: 'LOW' };

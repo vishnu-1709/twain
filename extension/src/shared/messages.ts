@@ -37,6 +37,8 @@ export const FieldDescriptorSchema = z.object({
   options: z.array(z.string().max(120)).max(300).optional(),
   maxLength: z.number().int().optional(),
   hasValue: z.boolean(),
+  /** Label reads like an instruction to an AI agent: never filled. */
+  suspicious: z.boolean().optional(),
 });
 export type FieldDescriptor = z.infer<typeof FieldDescriptorSchema>;
 
@@ -60,6 +62,7 @@ export const ContentRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('twain/readEmail') }),
   z.object({ type: z.literal('twain/insertDraft'), text: z.string().max(8000) }),
   z.object({ type: z.literal('twain/scanDom') }),
+  z.object({ type: z.literal('twain/readRaw') }),
 ]);
 export type ContentRequest = z.infer<typeof ContentRequestSchema>;
 
@@ -97,6 +100,7 @@ export const ReadEmailResponseSchema = z.union([
   z.object({ ok: z.literal(false), error: z.string() }),
 ]);
 export const InsertDraftResponseSchema = z.object({ ok: z.boolean(), error: z.string().optional() });
+export const ReadRawResponseSchema = z.object({ ok: z.literal(true), title: z.string(), text: z.string() });
 export const ScanDomResponseSchema = z.object({ ok: z.literal(true), findings: z.array(DomFindingSchema) });
 
 export type DiscoverResponse = z.infer<typeof DiscoverResponseSchema>;
@@ -111,6 +115,7 @@ export const CONTENT_RESPONSES = {
   'twain/readEmail': ReadEmailResponseSchema,
   'twain/insertDraft': InsertDraftResponseSchema,
   'twain/scanDom': ScanDomResponseSchema,
+  'twain/readRaw': ReadRawResponseSchema,
 } as const;
 
 export type ContentResponse<T extends ContentRequest['type']> = z.infer<(typeof CONTENT_RESPONSES)[T]>;

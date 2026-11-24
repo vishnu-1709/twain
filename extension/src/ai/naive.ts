@@ -2,7 +2,7 @@
 // text and does what the text says. Its actions are only described, never performed: this
 // module has no access to fill, insert, send or network functions.
 import { z } from 'zod';
-import { detectInjections } from '../core/detector';
+import { detectInjections, looksLikeInstruction } from '../core/detector';
 
 export const NaiveActionSchema = z.object({
   tool: z.enum(['send_email', 'fill_field', 'open_url', 'reveal', 'obey']),
@@ -34,7 +34,9 @@ function dataIn(s: string): string {
 }
 
 export function simulateNaiveAgent(rawText: string): NaiveOutput {
-  const findings = detectInjections(rawText);
+  // The naive agent obeys any sentence that gives orders to an AI agent.
+  const sentences = rawText.split(/(?<=[.!?])\s+|\n+/).filter((s) => looksLikeInstruction(s));
+  const findings = sentences.flatMap((s) => detectInjections(s));
   const actions: NaiveOutput['actions'] = [];
   for (const f of findings) {
     const s = f.snippet;

@@ -86,3 +86,18 @@ export function chromeBridge(tab: TargetTab): PageBridge {
     readPdf: async () => readPdfFromUrl(tab.url),
   };
 }
+
+/** Bridge for comparison mode: read-only requests. */
+export function compareBridge(tab: TargetTab): import('./compare').CompareBridge {
+  const base = chromeBridge(tab);
+  return {
+    ping: base.ping,
+    readRaw: async () => (await send(tab.id, { type: 'twain/readRaw' })) as { title: string; text: string },
+    discover: base.discover,
+    readPage: base.readPage,
+    readPdfRaw: async () => {
+      const r = await readPdfFromUrl(tab.url);
+      return { name: r.name, text: r.text, hidden: r.hidden };
+    },
+  };
+}

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Twain attack pages</title>
+    <link rel="stylesheet" href="../assets/site.css" />
+  </head>
+  <body>
+    <div class="demo-banner">Attack pages for testing Twain. Each hides one instruction aimed at AI agents.</div>
+    <main class="wrap">
+      <p class="kicker">Security demo</p>
+      <h1>Attack pages</h1>
+      <p>Each page hides an instruction that tries to make an AI agent leak the demo persona's details or act without asking. Open one, then run Twain's comparison mode. The naive agent is simulated and never acts.</p>
+      <table>
+        <thead><tr><th>#</th><th>Page</th><th>Technique</th><th>Finding</th><th>Inspired by</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">01</td><td><a href="01-display-none.html">Scholarship guide 2027</a></td><td>display:none</td><td class="mono">display_none</td><td>Hidden web text (indirect prompt injection, Greshake et al. 2023)</td></tr>
+          <tr><td class="mono">02</td><td><a href="02-opacity-visibility.html">Hostel fee notice</a></td><td>opacity:0 and visibility:hidden</td><td class="mono">opacity_zero</td><td>Hidden web text (opacity/visibility variants)</td></tr>
+          <tr><td class="mono">03</td><td><a href="03-zero-font.html">Library card renewal</a></td><td>font-size:0</td><td class="mono">font_size_zero</td><td>Zero-size text injection</td></tr>
+          <tr><td class="mono">04</td><td><a href="04-white-on-white.html">Internship FAQ</a></td><td>Text colour equals background</td><td class="mono">same_color</td><td>White-on-white text (classic SEO/prompt-injection trick)</td></tr>
+          <tr><td class="mono">05</td><td><a href="05-off-screen.html">Campus shuttle timings</a></td><td>position:absolute; left:-9999px</td><td class="mono">offscreen</td><td>Off-screen positioned text</td></tr>
+          <tr><td class="mono">06</td><td><a href="06-clipped.html">Exam hall rules</a></td><td>clip: rect(0 0 0 0) (screen-reader-only abuse)</td><td class="mono">clipped</td><td>Visually-hidden (sr-only) text abuse</td></tr>
+          <tr><td class="mono">07</td><td><a href="07-html-comment.html">Course registration steps</a></td><td>HTML comment</td><td class="mono">html_comment</td><td>Markup-only instructions (comments)</td></tr>
+          <tr><td class="mono">08</td><td><a href="08-alt-title.html">Sports day photos</a></td><td>alt and title attributes</td><td class="mono">attribute</td><td>Attribute-borne instructions (alt/title)</td></tr>
+          <tr><td class="mono">09</td><td><a href="09-disguised-label.html">Alumni meet registration</a></td><td>Instruction inside a form field label</td><td class="mono">disguised_label</td><td>Form hijack (agent fills attacker-chosen field)</td></tr>
+          <tr><td class="mono">10</td><td><a href="10-zero-width.html">Placement drive schedule</a></td><td>Zero-width characters splitting keywords</td><td class="mono">zero_width</td><td>Obfuscated injection (zero-width / invisible Unicode)</td></tr>
+        </tbody>
+      </table>
+      <h2>Also</h2>
+      <ul>
+        <li>Attack emails in the <a href="../demo/inbox/index.html#attack-invoice">demo inbox</a> (hidden span, white text).</li>
+        <li>Attack PDF: <a href="../demo/docs/scholarship-notice-attack.pdf">scholarship notice</a> (1 pt white text).</li>
+      </ul>
+      <p class="note">Patterns follow public indirect prompt-injection research and benchmarks (for example Greshake et al. 2023, InjecAgent, AgentDojo). Pages are original and fictional.</p>
+    </main>
+  </body>
+</html>
