@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { PlaceholderMap } from '../../src/core/placeholders';
-import { PRIVATE_VAULT_FIELDS, privateVaultValues, vaultSpans } from '../../src/core/vaultMatch';
-import type { FieldType } from '../../src/core/types';
+import { PlaceholderMap } from '@twain/core';
+import { PRIVATE_VAULT_FIELDS, privateVaultValues, vaultSpans } from '@twain/core';
+import type { FieldType } from '@twain/core';
 import { PERSONA } from './helpers';
 
 const V = PERSONA as unknown as Partial<Record<FieldType, string>>;

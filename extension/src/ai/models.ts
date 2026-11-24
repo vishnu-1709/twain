@@ -1,8 +1,8 @@
 // Single entry point for every model call (CLAUDE.md rule 3). Enforces golden rule 1:
 // raw private content only ever goes to ONLY_ON_DEVICE calls.
 import type { ZodType } from 'zod';
-import { knownValuePattern } from '../core/redactor';
-import type { InferenceMode, InferenceSource } from '../core/types';
+import { knownValuePattern } from '@twain/core';
+import type { InferenceMode, InferenceSource } from '@twain/core';
 
 export type JobKind = 'spans' | 'field_typing' | 'extract' | 'plan' | 'draft' | 'naive' | 'selftest';
 

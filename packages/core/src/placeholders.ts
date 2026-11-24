@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Placeholder map: raw private value <-> tag (`<PAN_1>`). One map per task, in memory only,
 // wiped when the task ends (golden rule 8).
 //

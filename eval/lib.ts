@@ -11,7 +11,7 @@ import { TaskController, type PageBridge, type TaskState } from '../extension/sr
 import { extractPdfText, type PdfLibLike } from '../extension/src/sidepanel/pdfText';
 import { MemoryStore, Vault } from '../extension/src/vault/vault';
 import { jsdomBridge, loadHtml, loadSitePage, SITE_ROOT } from '../extension/tests/unit/dom';
-import type { FieldType } from '../extension/src/core/types';
+import type { FieldType } from '@twain/core';
 
 export interface EvalTask {
   id: string;

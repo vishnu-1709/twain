@@ -1,4 +1,4 @@
-import type { FieldType } from '../core/types';
+import type { FieldType } from '@twain/core';
 import { QuotaError, TIMEOUTS, type Availability, type CallOptions, type ModelBackend } from './models';
 import type { PlanCacheStore } from './planCache';
 

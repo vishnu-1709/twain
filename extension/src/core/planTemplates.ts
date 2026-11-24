@@ -1,6 +1,6 @@
 // Deterministic plans for the five task types. Used when the planner is offline, rate-limited,
 // returns an invalid plan, or violates policy. Same contract as planner output.
-import { isNeverFill, type ContentSource, type FieldType, type Plan, type Step, type TaskType, type TypedField } from './types';
+import { isNeverFill, type ContentSource, type FieldType, type Plan, type Step, type TaskType, type TypedField } from '@twain/core';
 
 const MAX_STEPS = 20;
 

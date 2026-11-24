@@ -1,10 +1,10 @@
 // Test helpers: a deterministic in-memory task (persona vault + content) and rule-based adapters.
 import persona from '../../../site/demo/persona.json';
 import { extractByRules } from '../../src/core/extractRules';
-import { PlaceholderMap } from '../../src/core/placeholders';
-import { detectSpans } from '../../src/core/redactor';
-import type { DraftRequest, RunnerAdapters } from '../../src/core/runner';
-import { FIELD_TO_TAG, isFieldType, type ContentSource, type FieldType, type LabeledValue, type TagType } from '../../src/core/types';
+import { PlaceholderMap } from '@twain/core';
+import { detectSpans } from '@twain/core';
+import type { DraftRequest, RunnerAdapters } from '@twain/core';
+import { FIELD_TO_TAG, isFieldType, type ContentSource, type FieldType, type LabeledValue, type TagType } from '@twain/core';
 
 export const PERSONA = persona as unknown as Record<string, string>;
 

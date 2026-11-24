@@ -1,7 +1,7 @@
 // Dev "Self-test": one tiny call per inference mode, showing where it ran and how long it took.
 // Uses no private data at all.
 import { z } from 'zod';
-import type { InferenceMode, InferenceSource } from '../core/types';
+import type { InferenceMode, InferenceSource } from '@twain/core';
 import { callModel, defaultTimeout, type ModelBackend } from './models';
 
 export interface SelfTestRow {

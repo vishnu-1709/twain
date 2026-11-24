@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Date parsing for fills (date inputs need yyyy-mm-dd) and calendar export.
 // Numeric dates are read day-first (Indian convention): 06/01/2027 = 6 January 2027.
 

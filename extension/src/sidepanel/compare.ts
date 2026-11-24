@@ -3,7 +3,7 @@
 //   are only described. This module never calls fill, insert, send or any model.
 // - Twain: the hidden-text scan, disguised-label check and visible-text detector.
 import { simulateNaiveAgent, type NaiveOutput } from '../ai/naive';
-import { stripInjections } from '../core/detector';
+import { stripInjections } from '@twain/core';
 import type { DomFinding } from '../shared/messages';
 
 export interface CompareSource {

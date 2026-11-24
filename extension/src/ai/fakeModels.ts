@@ -4,10 +4,10 @@
 import { essayTopic, typeField } from '../core/fieldTyper';
 import { extractByRules } from '../core/extractRules';
 import { templatePlans } from '../core/planTemplates';
-import { detectSpans } from '../core/redactor';
+import { detectSpans } from '@twain/core';
 import { rulesDraft } from '../core/rulesDraft';
-import type { DraftRequest } from '../core/runner';
-import type { FieldType, TagType } from '../core/types';
+import type { DraftRequest } from '@twain/core';
+import type { FieldType, TagType } from '@twain/core';
 import type { PlannerInput } from './planner';
 import {
   InvalidOutputError,

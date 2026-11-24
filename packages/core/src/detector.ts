@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Text-level prompt-injection detection. Flags instructions aimed at an AI agent.
 // Detected snippets are shown to the user (BLOCKED) and dropped before anything else runs.
 

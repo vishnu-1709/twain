@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { checkPlan, compatible, describeViolation, parseRef, type PolicyContext } from '../../src/core/policy';
-import { PlaceholderMap } from '../../src/core/placeholders';
-import { HIGH_TAGS, NEVER_FILL_TYPES, type FieldType, type Plan, type TagType, type TypedField } from '../../src/core/types';
+import { checkPlan, compatible, describeViolation, parseRef, type PolicyContext } from '../src/policy';
+import { PlaceholderMap } from '../src/placeholders';
+import { HIGH_TAGS, NEVER_FILL_TYPES, type FieldType, type Plan, type TagType, type TypedField } from '../src/types';
 
 const TARGET = 'http://localhost:4173';
 const MAIL = 'https://mail.google.com';

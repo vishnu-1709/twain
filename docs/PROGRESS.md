@@ -253,6 +253,17 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - CLAUDE.md mode matrix updated for the two rows this changed (field typing, form essays).
 - Coverage table added to THREAT_MODEL.md and README.
 
+## Addition 2 — Open library @twain/core (done)
+- `packages/core` (workspace, name `@twain/core`, `private: true` until we publish): types,
+  schemas (plan schema/validator), placeholders, redactor, vaultMatch, detector (text rules),
+  policy, runner, mask, dates. SPDX Apache-2.0 headers. The extension and eval import
+  `@twain/core`; DOM/Chrome-specific and app-level modules stay in `extension/src/core`
+  (audit, fieldTyper, extractRules, planTemplates, rulesDraft, tasks, ics, calendar, language,
+  preview, text).
+- README with the 20-line wiring example; the same code is `examples/agent.ts` and is tested.
+- Tests: redactor/placeholders/detector/policy tests moved to `packages/core/tests` (92 tests);
+  `npm test` runs the package then the extension.
+
 ## Resume here ("continue from PROGRESS.md")
 Everything that works without keys is built and committed through M11 drafts. Next steps all
 need the human first:

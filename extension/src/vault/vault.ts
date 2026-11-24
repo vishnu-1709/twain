@@ -1,6 +1,6 @@
 // Local encrypted vault. A random data key encrypts each entry; the data key is wrapped twice:
 // by the passphrase key and by the recovery-code key. Only ciphertext is stored.
-import { FIELD_TYPES, type FieldType } from '../core/types';
+import { FIELD_TYPES, type FieldType } from '@twain/core';
 import {
   fromB64,
   importDataKey,

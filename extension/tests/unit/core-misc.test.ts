@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { classifyRequest, templatePlans } from '../../src/core/planTemplates';
-import { PlanSchema } from '../../src/core/schemas';
+import { PlanSchema } from '@twain/core';
 import { essayTopic, typeField } from '../../src/core/fieldTyper';
 import { extractByRules, extractTasksByRules } from '../../src/core/extractRules';
 import { AuditLog, countLeaks, isCloudCapable } from '../../src/core/audit';
-import { maskValue } from '../../src/core/mask';
+import { maskValue } from '@twain/core';
 import { chunk, normaliseWhitespace, truncate } from '../../src/core/text';
-import type { FieldType, TypedField } from '../../src/core/types';
+import type { FieldType, TypedField } from '@twain/core';
 import { OFFER_EMAIL } from './helpers';
 
 describe('classifyRequest', () => {

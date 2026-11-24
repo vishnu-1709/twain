@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { releaseHeld, runPlan, type RunContext } from '../../src/core/runner';
+import { releaseHeld, runPlan, type RunContext } from '@twain/core';
 import { templatePlans } from '../../src/core/planTemplates';
-import type { Plan, TypedField } from '../../src/core/types';
+import type { Plan, TypedField } from '@twain/core';
 import { makeTask, OFFER_EMAIL, PERSONA } from './helpers';
 
 const FORM = 'http://localhost:4173';

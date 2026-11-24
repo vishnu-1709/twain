@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 import { z } from 'zod';
 import { FIELD_TYPES, TAG_TYPES, type Plan } from './types';
 

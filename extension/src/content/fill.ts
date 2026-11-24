@@ -1,7 +1,7 @@
 // Fill: writes values only. Never submits, never clicks buttons, never ticks checkboxes.
 // Uses the native value setter + input/change/blur events so React/Vue forms see the change.
 // Defence in depth: refuses never-fill fields here too, whatever the panel asked.
-import { toDateInputValue } from '../core/dates';
+import { toDateInputValue } from '@twain/core';
 import type { FillItem, FillResult } from '../shared/messages';
 import { labelFor, type FieldElement, type FieldEntry } from './forms';
 

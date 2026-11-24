@@ -1,8 +1,8 @@
 // Rules-only value extraction from raw text ("Key: Value" lines + span rules).
 // Fallback when the on-device model is unavailable, and the baseline for fake models.
 import { typeField } from './fieldTyper';
-import { detectSpans } from './redactor';
-import { FIELD_TO_TAG, isFieldType, isNeverFill, type FieldType, type TagType } from './types';
+import { detectSpans } from '@twain/core';
+import { FIELD_TO_TAG, isFieldType, isNeverFill, type FieldType, type TagType } from '@twain/core';
 
 export interface ExtractedItem {
   key: FieldType | TagType;

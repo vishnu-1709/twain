@@ -2,9 +2,9 @@
 // for the same page shape is reused. Plans hold only field ids, types and value refs — never raw
 // values — and anything that mentions a tag is not cached (tags are per task). Cached plans are
 // still validated by PlanSchema and the policy before running.
-import { PlanSchema } from '../core/schemas';
-import { TAG_IN_TEXT_RE } from '../core/schemas';
-import type { Plan } from '../core/types';
+import { PlanSchema } from '@twain/core';
+import { TAG_IN_TEXT_RE } from '@twain/core';
+import type { Plan } from '@twain/core';
 import type { PlannerInput } from './planner';
 
 export interface PlanCacheStore {

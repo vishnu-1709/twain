@@ -1,5 +1,5 @@
 // Tasks list (F23): parsed from drafted task lines, de-duplicated, exported as a checklist.
-import { parseDate, toISODate } from './dates';
+import { parseDate, toISODate } from '@twain/core';
 
 export interface TaskItem {
   id: string;

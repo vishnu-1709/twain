@@ -1,8 +1,8 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import persona from '../../../../site/demo/persona.json';
-import { maskValue } from '../../core/mask';
-import { sensitivityOfField, type FieldType } from '../../core/types';
+import { maskValue } from '@twain/core';
+import { sensitivityOfField, type FieldType } from '@twain/core';
 import { copy } from '../../shared/copy';
 import { passphraseStrength } from '../../vault/crypto';
 import { Vault, VAULT_FIELDS, WrongPassphraseError, type KeyValueStore } from '../../vault/vault';

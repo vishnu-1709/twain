@@ -8,13 +8,13 @@ import type { Availability, ModelBackend } from '../ai/models';
 import { planTask } from '../ai/planner';
 import { extractValues, findPrivateSpans, typeFields } from '../ai/reader';
 import { AuditLog, countLeaks, type AuditTask } from '../core/audit';
-import { looksLikeInstruction as instructionLike, stripInjections } from '../core/detector';
-import { maskValue } from '../core/mask';
-import { PlaceholderMap } from '../core/placeholders';
+import { looksLikeInstruction as instructionLike, stripInjections } from '@twain/core';
+import { maskValue } from '@twain/core';
+import { PlaceholderMap } from '@twain/core';
 import { classifyRequest, templatePlans } from '../core/planTemplates';
-import { detectSpans, knownValueSpans, mergeSpans } from '../core/redactor';
-import { privateVaultValues, vaultSpans } from '../core/vaultMatch';
-import { releaseHeld, runPlan, type DraftOutput, type ProposedFill, type RunnerAdapters } from '../core/runner';
+import { detectSpans, knownValueSpans, mergeSpans } from '@twain/core';
+import { privateVaultValues, vaultSpans } from '@twain/core';
+import { releaseHeld, runPlan, type DraftOutput, type ProposedFill, type RunnerAdapters } from '@twain/core';
 import { truncate, normaliseWhitespace, MAX_CONTENT_CHARS } from '../core/text';
 import { parseTaskLines, type TaskItem } from '../core/tasks';
 import {
@@ -29,7 +29,7 @@ import {
   type TagType,
   type TaskType,
   type TypedField,
-} from '../core/types';
+} from '@twain/core';
 import { copy } from '../shared/copy';
 import type { DiscoverResponse, DomFinding, FieldDescriptor, FillItem, FillResult, ReadEmailResponse, ReadPageResponse } from '../shared/messages';
 import type { Vault } from '../vault/vault';

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Core contracts (BUILD_PLAN section 2). Pure TS: no DOM, no chrome.*, no network.
 
 export const TAG_TYPES = [

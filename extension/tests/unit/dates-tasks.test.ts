@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDate, toDateInputValue, toISODate } from '../../src/core/dates';
+import { parseDate, toDateInputValue, toISODate } from '@twain/core';
 import { mergeTasks, parseTaskLines, toMarkdownChecklist } from '../../src/core/tasks';
 
 describe('dates', () => {

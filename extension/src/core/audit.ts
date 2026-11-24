@@ -1,8 +1,8 @@
 // Audit log per task (F11). Records every model call: where it ran and, for calls that can
 // reach the cloud, exactly what was sent (tags only). The leak check (F13) counts raw private
 // values found in any cloud-capable payload. It must be 0.
-import { knownValuePattern } from './redactor';
-import type { InferenceMode, InferenceSource } from './types';
+import { knownValuePattern } from '@twain/core';
+import type { InferenceMode, InferenceSource } from '@twain/core';
 
 export interface AuditCall {
   at: number;

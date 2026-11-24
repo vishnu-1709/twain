@@ -1,6 +1,6 @@
 // Rules-based form field typing (label -> FieldType). Fallback for the model, and the
 // deterministic baseline used by fake models and tests.
-import type { FieldType } from './types';
+import type { FieldType } from '@twain/core';
 
 export interface FieldHints {
   label: string;

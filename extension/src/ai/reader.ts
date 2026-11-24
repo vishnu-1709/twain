@@ -2,10 +2,10 @@
 // JSON, no tools. Falls back to rules — never to the cloud with raw content (golden rule 2).
 import { essayTopic, typeField } from '../core/fieldTyper';
 import { extractByRules } from '../core/extractRules';
-import type { PlaceholderMap } from '../core/placeholders';
-import { detectSpans, locateSpans, mergeSpans } from '../core/redactor';
-import { vaultSpans } from '../core/vaultMatch';
-import { ExtractionOutputSchema, FieldTypingOutputSchema, SpansOutputSchema } from '../core/schemas';
+import type { PlaceholderMap } from '@twain/core';
+import { detectSpans, locateSpans, mergeSpans } from '@twain/core';
+import { vaultSpans } from '@twain/core';
+import { ExtractionOutputSchema, FieldTypingOutputSchema, SpansOutputSchema } from '@twain/core';
 import { chunk } from '../core/text';
 import {
   FIELD_TO_TAG,
@@ -18,7 +18,7 @@ import {
   type Span,
   type TagType,
   type TypedField,
-} from '../core/types';
+} from '@twain/core';
 import type { FieldDescriptor } from '../shared/messages';
 import { callModel, GoldenRuleError } from './models';
 import { callOptions, canUseAny, canUseOnDevice, reasonOf, timeoutsOf, type AiContext, type FallbackReason } from './context';

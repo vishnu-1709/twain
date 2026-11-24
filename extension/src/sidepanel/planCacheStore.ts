@@ -1,7 +1,7 @@
 // Plan cache persisted in chrome.storage.local. Plans hold only field ids, types and value
 // references (tag-bearing plans are never cached), so they carry no private data.
 import { MemoryPlanCache } from '../ai/planCache';
-import type { Plan } from '../core/types';
+import type { Plan } from '@twain/core';
 
 const KEY = 'planCache';
 

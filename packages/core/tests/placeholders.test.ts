@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { normaliseValue, PlaceholderMap, resolveOverlaps } from '../../src/core/placeholders';
-import { detectSpans } from '../../src/core/redactor';
+import { normaliseValue, PlaceholderMap, resolveOverlaps } from '../src/placeholders';
+import { detectSpans } from '../src/redactor';
 
 const meta = { source: 'email' as const, origin: 'https://mail.google.com' };
 

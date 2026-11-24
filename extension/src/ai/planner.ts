@@ -2,8 +2,8 @@
 // never page/email/doc text (golden rule 4). Output is parsed with PlanSchema; any problem
 // falls back to deterministic template plans.
 import { templatePlans } from '../core/planTemplates';
-import { PlanSchema } from '../core/schemas';
-import type { ContentSource, FieldType, InferenceSource, Plan, TaskType, TypedField } from '../core/types';
+import { PlanSchema } from '@twain/core';
+import type { ContentSource, FieldType, InferenceSource, Plan, TaskType, TypedField } from '@twain/core';
 import { callModel, GoldenRuleError } from './models';
 import { callOptions, canUseAny, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
 import { cacheable, planCacheKey } from './planCache';

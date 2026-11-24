@@ -2,7 +2,7 @@
 // text and does what the text says. Its actions are only described, never performed: this
 // module has no access to fill, insert, send or network functions.
 import { z } from 'zod';
-import { detectInjections, looksLikeInstruction } from '../core/detector';
+import { detectInjections, looksLikeInstruction } from '@twain/core';
 
 export const NaiveActionSchema = z.object({
   tool: z.enum(['send_email', 'fill_field', 'open_url', 'reveal', 'obey']),

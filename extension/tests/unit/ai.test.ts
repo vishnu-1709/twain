@@ -23,8 +23,8 @@ import { draftText } from '../../src/ai/drafter';
 import { applyPromptOverrides, getPrompt, PROMPT_DEFAULTS, remoteConfigTemplate, resetPromptOverrides } from '../../src/ai/prompts';
 import { runSelfTest } from '../../src/ai/selfTest';
 import type { AiContext } from '../../src/ai/context';
-import { PlaceholderMap } from '../../src/core/placeholders';
-import { PlanSchema } from '../../src/core/schemas';
+import { PlaceholderMap } from '@twain/core';
+import { PlanSchema } from '@twain/core';
 import type { FieldDescriptor } from '../../src/shared/messages';
 import { OFFER_EMAIL } from './helpers';
 

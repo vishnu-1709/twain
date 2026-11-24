@@ -3,7 +3,7 @@
 // instruction to an AI agent. Techniques: display/visibility, opacity, zero font size, text
 // the same colour as its background, off-screen positioning, clipping, aria-hidden, HTML
 // comments, alt/title/aria-label attributes, zero-width characters.
-import { looksLikeInstruction as instructionLike } from '../core/detector';
+import { looksLikeInstruction as instructionLike } from '@twain/core';
 import type { DomFinding, DomFindingKind } from '../shared/messages';
 
 export interface HiddenScan {

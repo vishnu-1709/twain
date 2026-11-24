@@ -1,9 +1,9 @@
 // Drafter: PREFER_IN_CLOUD with redacted text and tags only. Offline, the SDK's hybrid
 // mode runs it on Nano; with no model at all we use deterministic rules.
-import { DraftOutputSchema } from '../core/schemas';
+import { DraftOutputSchema } from '@twain/core';
 import { rulesDraft } from '../core/rulesDraft';
-import type { DraftRequest } from '../core/runner';
-import type { InferenceSource } from '../core/types';
+import type { DraftRequest } from '@twain/core';
+import type { InferenceSource } from '@twain/core';
 import { callModel, GoldenRuleError } from './models';
 import { callOptions, canUseAny, canUseOnDevice, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
 import { getPrompt } from './prompts';

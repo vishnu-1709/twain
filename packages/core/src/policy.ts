@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Data-flow policy (F8). Every plan is checked before anything runs. Any violation rejects
 // the whole plan (golden rule 5).
 import { STEP_REF_RE, TAG_REF_RE, TAG_IN_TEXT_RE, VAULT_REF_RE } from './schemas';

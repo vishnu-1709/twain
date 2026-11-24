@@ -22,7 +22,8 @@
     "firebase": "^13.4.0",
     "pdfjs-dist": "^4.10.38",
     "preact": "^10.29.8",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "@twain/core": "0.1.0"
   },
   "devDependencies": {
     "@crxjs/vite-plugin": "^2.7.1",

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Runner: validates a plan, enforces policy, executes it with injected adapters, and swaps
 // real values back in locally. It never submits or sends; it returns proposals for review.
 import { maskValue } from './mask';

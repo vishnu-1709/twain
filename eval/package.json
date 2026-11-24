@@ -8,5 +8,8 @@
   },
   "devDependencies": {
     "tsx": "^4.23.15"
+  },
+  "dependencies": {
+    "@twain/core": "0.1.0"
   }
 }

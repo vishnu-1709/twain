@@ -1,7 +1,7 @@
 // Deterministic drafting from redacted text. Used as the last fallback (no model at all)
 // and by the fake models. Input and output contain tags only.
 import { extractTasksByRules } from './extractRules';
-import type { DraftRequest } from './runner';
+import type { DraftRequest } from '@twain/core';
 
 const STOP = new Set('the a an and or of to in on for is are was be by with this that it at as from your you my we our what when how who where which does do please'.split(' '));
 

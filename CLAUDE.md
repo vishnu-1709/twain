@@ -59,15 +59,15 @@ twain/
       sidepanel/         # Preact UI
         components/  screens/  styles/
       content/           # content scripts: gmail.ts, forms.ts, page.ts, pdf.ts, fill.ts
-      core/              # pure TS, unit-tested, no DOM/Chrome APIs
-        types.ts  schemas.ts  placeholders.ts  redactor.ts  detector.ts
-        policy.ts  runner.ts  planTemplates.ts  audit.ts
+      core/              # app-level pure TS (audit, planTemplates, fieldTyper, ...)
       ai/                # model adapters behind one interface
         models.ts  reader.ts  planner.ts  drafter.ts  fakeModels.ts
       firebase/          # init.ts auth.ts appcheck.ts firestore.ts remoteConfig.ts
       vault/             # crypto.ts vault.ts sync.ts
       shared/            # messages.ts (typed messages), copy.ts (all UI strings)
     tests/               # vitest unit + integration
+  packages/core/         # @twain/core: types, schemas, placeholders, redactor, vaultMatch,
+                         #   detector, policy, runner (pure TS, Apache-2.0, open library)
   site/                  # Firebase Hosting: landing, demo pages, attack pages, privacy
   eval/                  # tasks.json attacks.json run.ts → docs/EVAL.md
   firebase/              # firebase.json firestore.rules remoteconfig.template.json

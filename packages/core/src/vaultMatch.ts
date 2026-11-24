@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Vault exact-match redaction. The user's own details are tagged wherever they appear,
 // including common variants, before any cloud-capable call. Works with no model at all.
 //

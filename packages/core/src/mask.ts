@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 import type { Sensitivity } from './types';
 
 /** Masked display of a private value: HIGH shows last 4, MEDIUM shows first letter. */

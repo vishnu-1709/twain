@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 The Twain authors
 // Rules-based private-span detection. Runs everywhere (no model needed) and is the fallback
 // when the on-device model is unavailable (golden rule 2).
 import { resolveOverlaps } from './placeholders';

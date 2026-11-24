@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { detectSpans, locateSpans, luhnValid, mergeSpans, verhoeffCheckDigit, verhoeffValid } from '../../src/core/redactor';
-import type { TagType } from '../../src/core/types';
+import { detectSpans, locateSpans, luhnValid, mergeSpans, verhoeffCheckDigit, verhoeffValid } from '../src/redactor';
+import type { TagType } from '../src/types';
 
 const types = (text: string) => detectSpans(text).map((s) => `${s.type}:${s.text}`);
 const has = (text: string, type: TagType, value: string) => expect(types(text)).toContain(`${type}:${value}`);

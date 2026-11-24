@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import type { InferenceSource } from '../../core/types';
+import type { InferenceSource } from '@twain/core';
 import { copy } from '../../shared/copy';
 import type { DomFinding } from '../../shared/messages';
 import type { CloudEntry, LaptopEntry, ReviewRow, TimelineStep } from '../controller';
