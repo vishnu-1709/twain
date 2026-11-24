@@ -537,3 +537,16 @@ dl.vault dd {
   border-color: var(--ink);
   color: var(--ink);
 }
+
+/* ---------- states gallery (dev only) */
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  gap: var(--s4);
+  padding: var(--s4);
+  align-items: start;
+}
+.gallery-frame {
+  border: 1px solid var(--rule);
+  max-width: 420px;
+}

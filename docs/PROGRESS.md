@@ -17,7 +17,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M6 Attacks + comparison | done (mock) | 277 unit total | naive agent is simulated locally, never a real call |
 | M7 Vault sync + auth | local parts done | 289 unit total | live Firestore sync + Google sign-in: TODO(setup D) |
 | M8 Calendar + tasks | done | 298 unit total | manual: import the .ics into Google Calendar |
-| M9 Design + polish | todo | – | |
+| M9 Design + polish | done (mock) | 336 unit total | states gallery for screenshots; Playwright screenshots blocked locally |
 | M10 Modes + resilience (freeze) | todo | – | |
 | M11 Eval + docs + release | todo | – | |
 | M12 Video + submission | skipped (human-led) | – | |
@@ -172,6 +172,29 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - Tasks tab: tasks from "List tasks and deadlines" are merged (dedupe by title + due date),
   mark done, remove, export Markdown checklist, preview + download .ics (local download).
 - Tasks and the audit log persist encrypted with the vault key (`sealBlob`).
+
+## M9 — Design system and all UI states (done, mock)
+- Fonts bundled locally (no network): Inter + JetBrains Mono via @fontsource (reason in NOTES).
+- Tokens: paper #F4F1EA / ink #151515 / red #B3261E (attacks only) / green #2E6B3A (on-device,
+  cleared only); night ops #121212 + amber #E0A100; system / Paper / Night ops theme setting.
+- Components: redaction bar that slides over the masked value and flips into its tag (F12),
+  BLOCKED / CLEARED / HIJACKED stamps with rough SVG ink edge (F17), leak seal (F13), ON DEVICE /
+  CLOUD / RULES / REDUCED PRIVACY badges (F14), timeline (F15), review card with lock icons and
+  approvals (F16), dossier audit log (F11) with export.
+- Screens: onboarding in 3 steps (model check incl. download progress -> vault setup -> demo
+  page) (F29), Task, Tasks, Vault, Compare, Log, Settings (theme, auto-lock minutes, sites with
+  runtime access + remove, self-test per inference mode, export audit, clear all local data
+  with confirmation) (F31). Shortcut Alt+Shift+T (manifest command).
+- States: loading, empty, no page, needs site access, reading, planning, review, blocked,
+  filled, reply with held values, summary with links, offline, no-Nano, downloading, quota,
+  unsupported language, error, not configured.
+- States gallery: `src/sidepanel/gallery.html` (mock/dev builds only, not in production) renders
+  every state with demo-persona data, `?theme=light|dark`. Checked visually in both themes.
+- Tests: every state renders; axe-core on each state (no violations; colour contrast checked
+  from tokens instead because jsdom has no layout); WCAG AA ratios for all text/background token
+  pairs in both themes; review card shows locks/approvals/masked values only; model text is
+  never HTML; copy rules (no "!", banned words, emoji) over all of `shared/copy.ts`.
+- Known gaps: Playwright screenshots of every state need a working Chromium (see known issues).
 
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.

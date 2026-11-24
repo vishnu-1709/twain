@@ -42,5 +42,9 @@ live M3 before real model calls are wired. Do not treat unverified names as fact
 - `preact` — small UI runtime for the side panel.
 - `firebase` — AI Logic, Auth, App Check, Firestore, Remote Config (live mode only).
 - `pdfjs-dist` — PDF text extraction in the panel (F3).
+- `@fontsource/inter`, `@fontsource/jetbrains-mono` — the design brief fonts, bundled so the panel
+  makes no font requests to third parties (privacy) and works offline.
+- dev: `axe-core` — accessibility checks on every panel state in jsdom (M9).
+- dev: `@types/jsdom` — types for jsdom in tests.
 - dev: `vite`, `@crxjs/vite-plugin`, `@preact/preset-vite`, `typescript`, `vitest`, `jsdom`
   (content-script tests), `@playwright/test` (e2e), `@types/chrome`, `tsx` (eval runner).

@@ -1,35 +1,40 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { createBackend } from '../ai/backend';
 import type { Availability } from '../ai/models';
+import { runSelfTest } from '../ai/selfTest';
 import { AuditLog, type AuditTask } from '../core/audit';
 import { mergeTasks, type TaskItem } from '../core/tasks';
-import { TasksScreen } from './screens/TasksScreen';
+import { MOCK_MODE } from '../firebase/config';
 import { initFirebase, type FirebaseStatus } from '../firebase/init';
 import { copy } from '../shared/copy';
 import { PanelEventSchema } from '../shared/messages';
-import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { AutoLock, DEFAULT_AUTO_LOCK_MINUTES } from '../vault/autoLock';
+import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
+import { runComparison } from './compare';
+import { StatusLine, statusFor } from './components/StatusLine';
 import { TaskController, type PageBridge } from './controller';
 import { readPdfFile } from './pdf';
-import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
-import { SetupScreen, UnlockScreen, VaultScreen } from './screens/VaultScreens';
+import { AuditScreen } from './screens/AuditScreen';
 import { CompareScreen } from './screens/CompareScreen';
-import { runComparison } from './compare';
+import { Onboarding } from './screens/Onboarding';
+import { SettingsScreen, type Theme } from './screens/SettingsScreen';
+import { downloadText, TasksScreen } from './screens/TasksScreen';
+import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
+import { UnlockScreen, VaultScreen } from './screens/VaultScreens';
 
-type Tab = 'task' | 'tasks' | 'vault' | 'compare';
+type Tab = 'task' | 'tasks' | 'vault' | 'compare' | 'audit' | 'settings';
+const TABS: Tab[] = ['task', 'tasks', 'vault', 'compare', 'audit', 'settings'];
+const TAB_LABEL: Record<Tab, string> = {
+  task: copy.nav.home,
+  tasks: copy.nav.tasks,
+  vault: copy.nav.vault,
+  compare: copy.nav.compare,
+  audit: copy.nav.audit,
+  settings: copy.nav.settings,
+};
 
-function statusLine(fb: FirebaseStatus | null, av: Availability | null): { text: string; warn: boolean } {
-  if (!fb || !av) return { text: copy.common.loading, warn: false };
-  if (fb.state === 'mock') {
-    if (!av.cloud) return { text: copy.status.offline, warn: true };
-    if (av.onDevice !== 'available') return { text: copy.status.noNano, warn: true };
-    return { text: copy.status.mock, warn: false };
-  }
-  if (fb.state === 'not-configured') return { text: copy.status.notConfigured, warn: true };
-  if (fb.state === 'error') return { text: copy.status.firebaseError(fb.message), warn: true };
-  return { text: copy.status.ready, warn: false };
-}
+const DEMO_ORIGIN = (import.meta.env.VITE_DEMO_SITE_ORIGIN as string | undefined)?.replace(/\/$/, '') || 'http://localhost:4173';
 
 /** Bridge that resolves the target tab at the start of every task. */
 function lazyBridge(onTab: (t: TargetTab | null) => void): PageBridge {
@@ -55,23 +60,40 @@ function lazyBridge(onTab: (t: TargetTab | null) => void): PageBridge {
   };
 }
 
+function applyTheme(t: Theme): void {
+  if (t === 'system') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = t;
+}
+
 export function App() {
   const store: KeyValueStore = useMemo(() => chromeStore(), []);
   const backend = useMemo(() => createBackend(), []);
   const audit = useMemo(() => new AuditLog(42), []);
+  const idle = useMemo(() => new AutoLock(DEFAULT_AUTO_LOCK_MINUTES), []);
+  const vaultRef = useRef<Vault | null>(null);
+
   const [fb, setFb] = useState<FirebaseStatus | null>(null);
   const [availability, setAvailability] = useState<Availability | null>(null);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [online, setOnline] = useState(navigator.onLine);
   const [vaultExists, setVaultExists] = useState<boolean | null>(null);
-  const [vault, setVault] = useState<Vault | null>(null);
+  const [vault, setVaultState] = useState<Vault | null>(null);
   const [tab, setTab] = useState<Tab>('task');
   const [surface, setSurface] = useState<SurfaceHint>('none');
   const [needsAccess, setNeedsAccess] = useState<string | null>(null);
   const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
-  const [autoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
-  const idle = useMemo(() => new AutoLock(DEFAULT_AUTO_LOCK_MINUTES), []);
+  const [autoLock, setAutoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
+  const [theme, setTheme] = useState<Theme>('system');
   const [leaks, setLeaks] = useState(0);
   const [droppedDoc, setDroppedDoc] = useState<{ name: string } | null>(null);
   const [chainTitle, setChainTitle] = useState<string | null>(null);
+  const [tasks, setTasksState] = useState<TaskItem[]>([]);
+  const [auditTasks, setAuditTasks] = useState<AuditTask[]>([]);
+
+  const setVault = (v: Vault | null) => {
+    vaultRef.current = v;
+    setVaultState(v);
+  };
 
   const controller = useMemo(
     () =>
@@ -86,11 +108,12 @@ export function App() {
     [backend, audit],
   );
 
-  // Keep a ref-like holder so the controller always sees the current vault.
-  const vaultRef = useMemo(() => ({ current: null as Vault | null }), []);
-  vaultRef.current = vault;
-
-  const [tasks, setTasksState] = useState<TaskItem[]>([]);
+  const lock = useCallback(() => {
+    vaultRef.current?.lock();
+    setVault(null);
+    controller.close();
+    setTasksState([]);
+  }, [controller]);
 
   // Tasks and the audit log are stored encrypted with the vault key.
   useEffect(() => {
@@ -101,6 +124,7 @@ export function App() {
       const savedAudit = await vault.openBlob<AuditTask[]>('audit').catch(() => null);
       if (savedAudit) audit.restore(savedAudit);
       setLeaks(audit.totalLeaks());
+      setAuditTasks(audit.all());
     })();
   }, [vault]);
 
@@ -114,6 +138,7 @@ export function App() {
       controller.subscribe((s) => {
         setLeaks(audit.totalLeaks());
         if (!s || ['filled', 'done', 'error', 'cancelled'].includes(s.phase)) {
+          setAuditTasks(audit.all());
           void vaultRef.current?.sealBlob('audit', audit.all().slice(-200)).catch(() => undefined);
         }
       }),
@@ -123,6 +148,7 @@ export function App() {
   const refreshSurface = useCallback(async () => {
     const t = await resolveTargetTab().catch(() => null);
     setTargetTab(t);
+    setNeedsAccess(null);
     if (!t) return setSurface('none');
     if (isPdfUrl(t.url)) return setSurface('pdf');
     if (t.origin === 'https://mail.google.com' || /\/demo\/inbox\//.test(t.url)) return setSurface('email');
@@ -139,30 +165,39 @@ export function App() {
     void backend.availability().then(setAvailability);
     void Vault.exists(store).then(setVaultExists);
     void refreshSurface();
-    backend.warmUp?.(() => undefined).catch(() => undefined);
-    const onNet = () => void backend.availability().then(setAvailability);
+    void chrome.storage.local.get(['ui', 'settings']).then((r) => {
+      const t = (r.ui as { theme?: Theme } | undefined)?.theme ?? 'system';
+      setTheme(t);
+      applyTheme(t);
+      const m = (r.settings as { autoLockMinutes?: number } | undefined)?.autoLockMinutes;
+      if (typeof m === 'number') {
+        setAutoLock(m);
+        idle.setMinutes(m);
+      }
+    });
+    // Warm up the on-device model on panel open; show download progress.
+    backend
+      .warmUp?.((p) => setProgress(p < 1 ? p : null))
+      .then(() => backend.availability().then(setAvailability))
+      .catch(() => undefined);
+    const onNet = () => {
+      setOnline(navigator.onLine);
+      void backend.availability().then(setAvailability);
+    };
     window.addEventListener('online', onNet);
     window.addEventListener('offline', onNet);
     const onMsg = (msg: unknown) => {
       const ev = PanelEventSchema.safeParse(msg);
       if (!ev.success) return;
-      if (ev.data.type === 'panel/lock') {
-        vaultRef.current?.lock();
-        setVault(null);
-        controller.close();
-      }
+      if (ev.data.type === 'panel/lock') lock();
       if (ev.data.type === 'panel/tabChanged') void refreshSurface();
     };
     chrome.runtime.onMessage.addListener(onMsg);
-    let last = 0;
     // Panel-side fallback: lock even if the service worker was stopped.
     const idleCheck = window.setInterval(() => {
-      if (vaultRef.current && idle.shouldLock()) {
-        vaultRef.current.lock();
-        setVault(null);
-        controller.close();
-      }
+      if (vaultRef.current && idle.shouldLock()) lock();
     }, 30_000);
+    let last = 0;
     const activity = () => {
       idle.touch();
       if (Date.now() - last < 30_000) return;
@@ -181,29 +216,30 @@ export function App() {
     };
   }, []);
 
-  const lock = () => {
-    vault?.lock();
-    setVault(null);
-    controller.close();
-  };
+  const status = statusFor({ fb, availability, online, progress });
 
-  const line = statusLine(fb, availability);
   let body;
   if (vaultExists === null) body = <main class="screen">{copy.common.loading}</main>;
   else if (!vaultExists && !vault)
     body = (
-      <SetupScreen
+      <Onboarding
+        availability={availability}
+        mock={MOCK_MODE}
+        progress={progress}
         store={store}
-        onReady={(v) => {
+        demoUrl={`${DEMO_ORIGIN}/demo/forms/kyc.html`}
+        onDone={(v, openDemo) => {
           setVault(v);
           setVaultExists(true);
           setTab('vault');
+          if (openDemo) void chrome.tabs.create({ url: `${DEMO_ORIGIN}/demo/forms/kyc.html` });
         }}
       />
     );
   else if (!vault) body = <UnlockScreen store={store} onUnlock={setVault} />;
   else if (tab === 'vault') body = <VaultScreen vault={vault} onLock={lock} autoLockMinutes={autoLock} />;
   else if (tab === 'tasks') body = <TasksScreen tasks={tasks} onChange={setTasks} />;
+  else if (tab === 'audit') body = <AuditScreen tasks={auditTasks} />;
   else if (tab === 'compare')
     body = (
       <CompareScreen
@@ -212,6 +248,40 @@ export function App() {
           setTargetTab(t);
           if (!t) throw new Error(copy.home.noPage);
           return runComparison(compareBridge(t));
+        }}
+      />
+    );
+  else if (tab === 'settings')
+    body = (
+      <SettingsScreen
+        theme={theme}
+        onTheme={(t) => {
+          setTheme(t);
+          applyTheme(t);
+          void chrome.storage.local.set({ ui: { theme: t } });
+        }}
+        autoLockMinutes={autoLock}
+        onAutoLock={(m) => {
+          setAutoLock(m);
+          idle.setMinutes(m);
+          void chrome.runtime.sendMessage({ type: 'bg/setAutoLock', minutes: Math.min(240, Math.max(1, m)) }).catch(() => undefined);
+        }}
+        onExportAudit={() => downloadText('twain-audit.json', audit.toJSON(), 'application/json')}
+        onClearData={() => {
+          lock();
+          audit.clear();
+          void chrome.storage.local.clear().then(() => {
+            setVaultExists(false);
+            setAuditTasks([]);
+          });
+        }}
+        onSelfTest={() => runSelfTest(backend)}
+        listSites={async () => {
+          const p = await chrome.permissions.getAll();
+          return (p.origins ?? []).filter((o) => o !== '<all_urls>');
+        }}
+        removeSite={async (o) => {
+          await chrome.permissions.remove({ origins: [o] });
         }}
       />
     );
@@ -257,15 +327,13 @@ export function App() {
         <span class="brand">{copy.app.name}</span>
         <span class="muted">{targetTab ? new URL(targetTab.url).host : copy.surfaces.none}</span>
       </header>
-      <div class={`status-line${line.warn ? ' warn' : ''}`} data-testid="status" role="status">
-        {line.text}
-      </div>
+      <StatusLine status={status} progress={progress} />
       <div>
         {vault ? (
-          <nav class="tabs" role="tablist">
-            {(['task', 'tasks', 'vault', 'compare'] as Tab[]).map((t) => (
+          <nav class="tabs" role="tablist" aria-label="Sections">
+            {TABS.map((t) => (
               <button role="tab" aria-selected={tab === t} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
-                {copy.nav[t === 'task' ? 'home' : t]}
+                {TAB_LABEL[t]}
               </button>
             ))}
           </nav>
