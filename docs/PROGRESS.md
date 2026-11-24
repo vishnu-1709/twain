@@ -264,6 +264,21 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - Tests: redactor/placeholders/detector/policy tests moved to `packages/core/tests` (92 tests);
   `npm test` runs the package then the extension.
 
+## Addition 3 — Hidden-instruction radar (done)
+- Opt-in (Settings → Hidden-instruction radar, off by default). When on, the content script
+  scans each page it already runs on (Gmail, demo site, sites the user granted at runtime) once
+  it settles, with the existing DOM rules (`content/radar.ts` → `scanHidden` + disguised labels).
+  Rules only: no model call, no network. Sites without permission are never touched.
+- Counts per site and per ISO week (`core/radar.ts`): distinct instructions, reloads don't
+  inflate, up to 5 short snippets per site, last 8 weeks kept, stored in chrome.storage.local
+  (`radar:data`), never synced; "Clear radar data" in Settings.
+- Background accepts `bg/radarReport` only from a content script and only for the origin it runs
+  in; content scripts still cannot send panel-only messages.
+- Panel card on the Task tab: "Hidden AI instructions found this week: N" with sites + snippets.
+- Tests (`radar.test.ts`, 16): week keys, counting, pruning, attack pages found, clean pages
+  empty, no network/model calls during scans (fetch/XHR/WebSocket/EventSource/sendBeacon trapped),
+  import graph of the radar code cannot reach `ai/`, `firebase/` or networking, router rules.
+
 ## Resume here ("continue from PROGRESS.md")
 Everything that works without keys is built and committed through M11 drafts. Next steps all
 need the human first:

@@ -12,6 +12,7 @@ import { AutoLock, DEFAULT_AUTO_LOCK_MINUTES } from '../vault/autoLock';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { runComparison } from './compare';
+import { RADAR_DATA_KEY, RADAR_ENABLED_KEY, radarSummary, type RadarState, type RadarSummary } from '../core/radar';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistedPlanCache } from './planCacheStore';
 import { StatusLine, statusFor } from './components/StatusLine';
@@ -88,6 +89,8 @@ export function App() {
   const [autoLock, setAutoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
   const [theme, setTheme] = useState<Theme>('system');
   const [strict, setStrict] = useState<StrictSetting>('auto');
+  const [radarOn, setRadarOn] = useState(false);
+  const [radar, setRadar] = useState<RadarSummary | null>(null);
   const strictRef = useRef<StrictSetting>('auto');
   const [leaks, setLeaks] = useState(0);
   const [droppedDoc, setDroppedDoc] = useState<{ name: string } | null>(null);
@@ -172,6 +175,17 @@ export function App() {
     void backend.availability().then(setAvailability);
     void Vault.exists(store).then(setVaultExists);
     void refreshSurface();
+    const loadRadar = () =>
+      void chrome.storage.local.get([RADAR_ENABLED_KEY, RADAR_DATA_KEY]).then((r) => {
+        const on = Boolean(r[RADAR_ENABLED_KEY]);
+        setRadarOn(on);
+        setRadar(on ? radarSummary(r[RADAR_DATA_KEY] as RadarState | undefined, Date.now()) : null);
+      });
+    loadRadar();
+    const onStorage = (changes: Record<string, unknown>) => {
+      if (RADAR_ENABLED_KEY in changes || RADAR_DATA_KEY in changes) loadRadar();
+    };
+    chrome.storage.onChanged.addListener(onStorage);
     void chrome.storage.local.get(['ui', 'settings']).then((r) => {
       const ui = r.ui as { theme?: Theme; strict?: StrictSetting } | undefined;
       const t = ui?.theme ?? 'system';
@@ -221,6 +235,7 @@ export function App() {
     window.addEventListener('pagehide', onHide);
     return () => {
       window.removeEventListener('pagehide', onHide);
+      chrome.storage.onChanged.removeListener(onStorage);
       window.clearInterval(idleCheck);
       window.removeEventListener('online', onNet);
       window.removeEventListener('offline', onNet);
@@ -296,6 +311,9 @@ export function App() {
           });
         }}
         onSelfTest={() => runSelfTest(backend)}
+        radarEnabled={radarOn}
+        onRadar={(on) => void chrome.storage.local.set({ [RADAR_ENABLED_KEY]: on })}
+        onClearRadar={() => void chrome.storage.local.remove(RADAR_DATA_KEY)}
         listSites={async () => {
           const p = await chrome.permissions.getAll();
           return (p.origins ?? []).filter((o) => o !== '<all_urls>');
@@ -312,6 +330,7 @@ export function App() {
         surface={surface}
         needsAccess={needsAccess}
         totalLeaks={leaks}
+        radar={radar}
         onAllowSite={async () => {
           if (!needsAccess) return;
           const ok = await requestSiteAccess(needsAccess);

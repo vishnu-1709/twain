@@ -16,6 +16,9 @@ export interface SettingsProps {
   onClearData: () => void;
   onExportAudit: () => void;
   onSelfTest: () => Promise<SelfTestRow[]>;
+  radarEnabled: boolean;
+  onRadar: (on: boolean) => void;
+  onClearRadar: () => void;
   /** Site permissions (optional host access granted at runtime). */
   listSites?: () => Promise<string[]>;
   removeSite?: (origin: string) => Promise<void>;
@@ -78,6 +81,26 @@ export function SettingsScreen(p: SettingsProps) {
             </button>
           </div>
         ))}
+      </section>
+
+      <section class="card">
+        <h3>{copy.radar.setting}</h3>
+        <p class="muted">{copy.radar.settingHelp}</p>
+        <label style={{ display: 'flex', gap: '8px' }}>
+          <input type="checkbox" checked={p.radarEnabled} onChange={(e) => p.onRadar((e.target as HTMLInputElement).checked)} data-testid="radar-toggle" />
+          {copy.radar.enable}
+        </label>
+        <div class="btn-row">
+          <button
+            class="btn small"
+            onClick={() => {
+              p.onClearRadar();
+              setMsg(copy.radar.cleared);
+            }}
+          >
+            {copy.radar.clear}
+          </button>
+        </div>
       </section>
 
       <section class="card">

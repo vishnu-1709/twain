@@ -127,6 +127,8 @@ export const BackgroundRequestSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('bg/activity') }),
   z.object({ type: z.literal('bg/setAutoLock'), minutes: z.number().int().min(1).max(240) }),
   z.object({ type: z.literal('bg/lockNow') }),
+  // From content scripts only: local radar count for the page they run in.
+  z.object({ type: z.literal('bg/radarReport'), origin: z.string().max(200), findings: z.array(DomFindingSchema).max(20) }),
 ]);
 export type BackgroundRequest = z.infer<typeof BackgroundRequestSchema>;
 

@@ -3,7 +3,7 @@
 import type { ComponentChildren } from 'preact';
 import { copy } from '../../shared/copy';
 import type { TaskController, TaskState } from '../controller';
-import { MOCK_AUDIT, MOCK_COMPARISON, MOCK_TASKS, STATES } from '../mockStates';
+import { MOCK_AUDIT, MOCK_COMPARISON, MOCK_RADAR, MOCK_TASKS, STATES } from '../mockStates';
 import { AuditScreen } from '../screens/AuditScreen';
 import { CompareScreen } from '../screens/CompareScreen';
 import { TaskScreen } from '../screens/TaskScreen';
@@ -59,6 +59,9 @@ export function Gallery() {
       </Frame>
       <Frame name="home-empty">
         <TaskScreen controller={staticController(null)} surface="form" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} />
+      </Frame>
+      <Frame name="home-radar">
+        <TaskScreen controller={staticController(null)} surface="page" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} radar={MOCK_RADAR} />
       </Frame>
       <Frame name="home-needs-access">
         <TaskScreen controller={staticController(null)} surface="page" needsAccess="https://forms.example.org" onAllowSite={noop} onStartError={noop} totalLeaks={0} />

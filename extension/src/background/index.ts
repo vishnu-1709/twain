@@ -3,6 +3,8 @@
 import { MOCK_MODE } from '../firebase/config';
 import { AutoLock } from '../vault/autoLock';
 import { routeBackgroundMessage } from './router';
+import contentScript from '../content/main.ts?script';
+import { emptyRadar, RADAR_DATA_KEY, RADAR_ENABLED_KEY, recordRadar, type RadarState } from '../core/radar';
 import type { PanelEvent } from '../shared/messages';
 
 const LOCK_ALARM = 'twain-auto-lock';
@@ -28,9 +30,38 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.tabs.onActivated.addListener(({ tabId }) => broadcast({ type: 'panel/tabChanged', tabId }));
-chrome.tabs.onUpdated.addListener((tabId, info) => {
-  if (info.status === 'complete') broadcast({ type: 'panel/tabChanged', tabId });
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  if (info.status !== 'complete') return;
+  broadcast({ type: 'panel/tabChanged', tabId });
+  void radarInject(tabId, tab.url);
 });
+
+// ---------- hidden-instruction radar (opt-in, local only)
+
+async function radarEnabled(): Promise<boolean> {
+  return Boolean((await chrome.storage.local.get(RADAR_ENABLED_KEY))[RADAR_ENABLED_KEY]);
+}
+
+/**
+ * The content script already runs on Gmail and the demo site. For other sites the user granted
+ * at runtime, inject it so the radar can scan. Never on sites without permission.
+ */
+async function radarInject(tabId: number, url: string | undefined): Promise<void> {
+  if (!url || !/^https?:/.test(url) || !(await radarEnabled())) return;
+  const origin = new URL(url).origin;
+  const granted = await chrome.permissions.contains({ origins: [`${origin}/*`] });
+  if (!granted) return;
+  await chrome.scripting.executeScript({ target: { tabId }, files: [contentScript] }).catch(() => undefined);
+}
+
+let radarQueue: Promise<void> = Promise.resolve();
+function recordRadarReport(report: { origin: string; findings: { kind: string; snippet: string }[]; at: number }): void {
+  radarQueue = radarQueue.then(async () => {
+    if (!(await radarEnabled())) return;
+    const cur = ((await chrome.storage.local.get(RADAR_DATA_KEY))[RADAR_DATA_KEY] as RadarState | undefined) ?? emptyRadar();
+    await chrome.storage.local.set({ [RADAR_DATA_KEY]: recordRadar(cur, report) });
+  });
+}
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // Only handle background requests; panel events and content messages are for others.
@@ -49,6 +80,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       void chrome.storage.local.set({ settings: { autoLockMinutes: lock.minutes } });
     },
     lockNow: () => broadcast({ type: 'panel/lock' }),
+    onRadar: recordRadarReport,
   });
   sendResponse(result);
   return false;

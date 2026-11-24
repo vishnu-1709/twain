@@ -68,6 +68,13 @@ exact matching, rules and the user.
 | T12 | Placeholder map outlives the task | Map lives in memory for one task, wiped on close, cancel, lock and panel close | `core/placeholders.ts`, controller | `controller.test.ts` |
 | T13 | Other extensions or pages talk to Twain | All messages zod-validated; sender must be this extension (and an extension page for background requests) | `shared/messages.ts`, `background/router.ts` | `messages.test.ts` |
 
+## Hidden-instruction radar (opt-in)
+
+Off by default. When on, pages Twain already has access to are scanned with the same DOM
+rules, locally, with no model and no network. Only counts and short snippets are kept, per site
+and per week, in local storage; they can be cleared in Settings. Background accepts reports only
+from a content script for its own origin.
+
 ## Known limits
 
 - **Branch steering.** A page can still influence *which* of the user's own requests looks

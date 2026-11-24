@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import { copy } from '../../shared/copy';
 import type { TaskController, TaskState } from '../controller';
 import { CloudPreview } from '../components/CloudPreview';
+import { RadarCard } from '../components/RadarCard';
+import type { RadarSummary } from '../../core/radar';
 import { Badge, Findings, LeakSeal, ReviewCard, SplitView, Spinner, Stamp, TaggedText, Timeline } from '../components/ui';
 
 export type SurfaceHint = 'form' | 'email' | 'page' | 'pdf' | 'none';
@@ -16,6 +18,7 @@ export interface TaskScreenProps {
   onChain?: () => void;
   chainTitle?: string | null;
   totalLeaks: number;
+  radar?: RadarSummary | null;
   onOpenLink?: (href: string) => void;
   document?: { name: string } | null;
   onDropFile?: (file: File) => void;
@@ -50,6 +53,7 @@ export function TaskScreen(props: TaskScreenProps) {
     return (
       <main class="screen" data-testid="home">
         <LeakSeal count={props.totalLeaks} />
+        {props.radar ? <RadarCard summary={props.radar} /> : null}
         {props.chainTitle ? (
           <p class="notice ok" data-testid="chain">
             Chain started from “{props.chainTitle}”. Values from it may fill the next form.

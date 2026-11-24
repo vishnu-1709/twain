@@ -150,6 +150,16 @@ export const copy = {
     setting: 'Strict mode: preview before sending',
     settings: { auto: 'When the on-device model is missing (default)', always: 'Always', off: 'Off' },
   },
+  radar: {
+    title: (n: number) => `Hidden AI instructions found this week: ${n}`,
+    none: 'None found on the sites Twain can read.',
+    local: 'Counted on this laptop. Rules only, no model, nothing sent.',
+    setting: 'Hidden-instruction radar',
+    settingHelp: 'Scan pages Twain already has access to for hidden AI instructions. Off by default. Counts stay on this laptop.',
+    enable: 'Turn on radar',
+    clear: 'Clear radar data',
+    cleared: 'Radar data cleared.',
+  },
   compare: {
     title: 'Comparison',
     naive: 'Naive agent (simulated)',
