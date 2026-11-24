@@ -1,0 +1,21 @@
+{
+  "_note": "Fictional demo persona. Not a real person. All numbers are made up (the Aadhaar-style number only passes the checksum; PAN, IFSC and account are invented).",
+  "FULL_NAME": "Asha Raman",
+  "FIRST_NAME": "Asha",
+  "LAST_NAME": "Raman",
+  "EMAIL": "asha.raman.demo@example.com",
+  "PHONE": "+91 98765 43210",
+  "DOB": "14/08/2003",
+  "GENDER": "Female",
+  "ADDRESS_LINE": "Flat 4B, Lakeview Residency, 12 Ring Road",
+  "CITY": "Bengaluru",
+  "STATE": "Karnataka",
+  "PINCODE": "560034",
+  "COUNTRY": "India",
+  "PAN": "ABCPR1234K",
+  "AADHAAR": "4973 1586 2040",
+  "BANK_ACCOUNT": "001234567890",
+  "IFSC": "DEMO0001234",
+  "ORG": "Northwind Institute of Technology",
+  "ROLE": "Student"
+}
