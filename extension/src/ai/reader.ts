@@ -19,8 +19,8 @@ import {
   type TypedField,
 } from '../core/types';
 import type { FieldDescriptor } from '../shared/messages';
-import { callModel, GoldenRuleError, TIMEOUTS } from './models';
-import { callOptions, canUseAny, canUseOnDevice, reasonOf, type AiContext, type FallbackReason } from './context';
+import { callModel, GoldenRuleError } from './models';
+import { callOptions, canUseAny, canUseOnDevice, reasonOf, timeoutsOf, type AiContext, type FallbackReason } from './context';
 import { getPrompt } from './prompts';
 
 const MAX_CHUNKS = 6;
@@ -40,7 +40,7 @@ export async function findPrivateSpans(raw: string, ctx: AiContext): Promise<{ s
           system: getPrompt('reader_spans_system'),
           prompt: c.text,
           input: { text: c.text },
-          timeoutMs: TIMEOUTS.onDevice,
+          timeoutMs: timeoutsOf(ctx).onDevice,
         },
         ctx.backend,
         callOptions(ctx),
@@ -112,7 +112,7 @@ export async function typeFields(
         system: getPrompt('reader_fields_system'),
         prompt: lines.join('\n'),
         input: { fields: descriptors.map((d) => ({ id: d.id, label: redactedLabels[d.id], tag: d.tag, inputType: d.inputType })) },
-        timeoutMs: TIMEOUTS.onDevice,
+        timeoutMs: timeoutsOf(ctx).onDevice,
       },
       ctx.backend,
       callOptions(ctx),
@@ -156,7 +156,7 @@ export async function extractValues(
           system: getPrompt('reader_extract_system'),
           prompt: `Wanted: ${safeWant.map((k) => (hints[k]?.length ? `${k} (for "${hints[k]!.join('", "')}")` : k)).join(', ')}\n---\n${text}`,
           input: { text, want: safeWant, hints },
-          timeoutMs: TIMEOUTS.onDevice,
+          timeoutMs: timeoutsOf(ctx).onDevice,
         },
         ctx.backend,
         callOptions(ctx),

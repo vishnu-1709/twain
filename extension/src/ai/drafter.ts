@@ -4,8 +4,8 @@ import { DraftOutputSchema } from '../core/schemas';
 import { rulesDraft } from '../core/rulesDraft';
 import type { DraftRequest } from '../core/runner';
 import type { InferenceSource } from '../core/types';
-import { callModel, GoldenRuleError, TIMEOUTS } from './models';
-import { callOptions, canUseAny, reasonOf, type AiContext, type FallbackReason } from './context';
+import { callModel, GoldenRuleError } from './models';
+import { callOptions, canUseAny, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
 import { getPrompt } from './prompts';
 
 const MAX_DRAFT_CONTENT = 6000;
@@ -30,7 +30,7 @@ export async function draftText(
   if (!canUseAny(ctx)) return { text: rulesDraft(req), source: 'rules', fallback: 'unavailable' };
   const prompt = drafterPrompt(req);
   try {
-    const r = await callModel(
+    const r = await withQuotaRetry(ctx, () => callModel(
       {
         job: 'draft',
         mode: 'PREFER_IN_CLOUD',
@@ -39,11 +39,11 @@ export async function draftText(
         system: getPrompt('drafter_system'),
         prompt,
         input: { ...req, content: req.content.slice(0, MAX_DRAFT_CONTENT) },
-        timeoutMs: TIMEOUTS.cloud,
+        timeoutMs: timeoutsOf(ctx).cloud,
       },
       ctx.backend,
       callOptions(ctx),
-    );
+    ));
     return { text: r.data.text, source: r.source, sent: prompt };
   } catch (e) {
     if (e instanceof GoldenRuleError) throw e;

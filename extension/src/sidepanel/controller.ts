@@ -31,6 +31,8 @@ import {
 import { copy } from '../shared/copy';
 import type { DiscoverResponse, DomFinding, FieldDescriptor, FillItem, FillResult, ReadEmailResponse, ReadPageResponse } from '../shared/messages';
 import type { Vault } from '../vault/vault';
+import type { PlanCacheStore } from '../ai/planCache';
+import { guessLanguage, isOnDeviceLanguage } from '../core/language';
 
 export type SurfaceKind = 'gmail' | 'demo-inbox' | 'form' | 'page' | 'pdf';
 
@@ -93,7 +95,7 @@ export interface LaptopEntry {
   sensitivity: Sensitivity;
 }
 
-export type Phase = 'idle' | 'reading' | 'planning' | 'running' | 'review' | 'filled' | 'done' | 'error' | 'cancelled';
+export type Phase = 'idle' | 'reading' | 'planning' | 'running' | 'review' | 'needs_consent' | 'filled' | 'done' | 'error' | 'cancelled';
 
 export interface TaskState {
   id: number;
@@ -118,6 +120,8 @@ export interface TaskState {
   contentTitle?: string;
   contentOrigin?: string;
   chain?: boolean;
+  /** Set when Twain stopped to ask before continuing with reduced privacy. */
+  consent?: { kind: 'language'; language: string };
   links?: { text: string; href: string }[];
 }
 
@@ -129,13 +133,38 @@ export interface ControllerDeps {
   audit: AuditLog;
   now?: () => number;
   online?: () => boolean;
+  /** Plans that worked before for the same page shape (F27). */
+  planCache?: PlanCacheStore;
+  /** Test hooks: timeouts and backoff. */
+  ai?: Pick<AiContext, 'timeouts' | 'maxBackoffMs'>;
+}
+
+export interface StartOptions {
+  /** User accepted rules-only redaction for a language the on-device model does not read. */
+  allowReducedPrivacy?: boolean;
 }
 
 const FALLBACK_NOTES: Record<string, string> = {
   offline: copy.status.offline,
-  quota: copy.status.quota,
+  quota: copy.status.quotaTemplate,
   timeout: copy.status.timeout,
 };
+
+/** Every failure ends in a readable message. Internal errors never show raw stack text. */
+export function readableError(e: unknown): string {
+  if (e instanceof Error) {
+    if (e.name === 'GoldenRuleError') return copy.errors.guard;
+    if (e.name === 'OfflineError') return copy.status.offline;
+    if (e.name === 'NotConfiguredError') return copy.status.notConfigured;
+    if (e.message === 'needs_access') return e.message;
+    // Errors we raise ourselves carry user-facing copy.
+    if (e.name === 'Error' && KNOWN_MESSAGES.has(e.message)) return e.message;
+    if (e.name === 'Error' && /^(Couldn|Plan rejected|One task|The page changed|Open a page|No internet|Vault locked)/.test(e.message)) return e.message;
+  }
+  return copy.errors.generic;
+}
+
+const KNOWN_MESSAGES = new Set<string>((Object.values(copy.errors) as unknown[]).filter((v): v is string => typeof v === 'string'));
 
 function emptyTimeline(taskType: TaskType): TimelineStep[] {
   const keys: StepKey[] = taskType === 'fill_form' ? ['read', 'plan', 'fill', 'review'] : ['read', 'plan', 'draft', 'review'];
@@ -224,6 +253,8 @@ export class TaskController {
       availability,
       rawValues: () => [...map.rawValues(), ...this.vaultValues()],
       knownValues: () => this.knownValues(),
+      ...(this.deps.planCache ? { planCache: this.deps.planCache } : {}),
+      ...(this.deps.ai ?? {}),
       now: this.now,
       onAttempt: (a) => {
         if (!this.auditTask || !this.state) return;
@@ -239,24 +270,24 @@ export class TaskController {
     this.state.leakCount = this.auditTask ? countLeaks(this.auditTask.calls, [...this.map.rawValues(), ...this.vaultValues()]) : 0;
   }
 
-  async start(request: string): Promise<TaskState> {
+  async start(request: string, opts: StartOptions = {}): Promise<TaskState> {
     if (this.busy) throw new Error(copy.errors.busy);
     this.starting = true;
     try {
-      return await this.startInner(request);
+      return await this.startInner(request, opts);
     } finally {
       this.starting = false;
     }
   }
 
-  private async startInner(request: string): Promise<TaskState> {
+  private async startInner(request: string, opts: StartOptions): Promise<TaskState> {
     this.close();
     const map = new PlaceholderMap();
     this.map = map;
     const taskType = classifyRequest(request);
     const redactedRequest = map.redact(request, mergeSpans(detectSpans(request), knownValueSpans(request, this.knownValues())), { source: 'user', origin: 'user' });
     const availability = await this.deps.availability();
-    const reducedPrivacy = availability.onDevice !== 'available';
+    const reducedPrivacy = availability.onDevice !== 'available' || Boolean(opts.allowReducedPrivacy);
     this.auditTask = this.deps.audit.start({ request: redactedRequest, taskType, surface: '', at: this.now() });
     this.state = {
       id: this.auditTask.id,
@@ -270,7 +301,7 @@ export class TaskController {
       cloud: [],
       blocked: [],
       review: [],
-      notes: reducedPrivacy ? [copy.status.noNano] : [],
+      notes: availability.onDevice === 'downloading' ? [copy.status.downloadingTask] : availability.onDevice !== 'available' ? [copy.status.noNano] : [],
       leakCount: 0,
       reducedPrivacy,
       chain: Boolean(this.chainSource),
@@ -279,7 +310,7 @@ export class TaskController {
     this.emit();
     const ai = this.aiContext(availability);
     try {
-      await this.run(taskType, ai);
+      await this.run(taskType, ai, opts);
     } catch (e) {
       this.fail(e);
     }
@@ -291,12 +322,12 @@ export class TaskController {
   private fail(e: unknown): void {
     if (!this.state) return;
     this.state.phase = 'error';
-    this.state.error = e instanceof Error && e.message ? e.message : copy.errors.generic;
+    this.state.error = readableError(e);
     for (const t of this.state.timeline) if (t.status === 'active') t.status = 'error';
     if (this.auditTask && this.map) this.deps.audit.finish(this.auditTask, `error: ${this.state.error}`, [...this.map.rawValues(), ...this.vaultValues()], this.now());
   }
 
-  private async run(taskType: TaskType, ai: AiContext): Promise<void> {
+  private async run(taskType: TaskType, ai: AiContext, opts: StartOptions = {}): Promise<void> {
     const st = this.state!;
     const map = this.map!;
     const t0 = this.now();
@@ -305,6 +336,7 @@ export class TaskController {
     st.surface = ping.surface;
     if (this.auditTask) this.auditTask.surface = ping.surface;
     const targetOrigin = safeOrigin(ping.url);
+    ai.cacheScope = safeScope(ping.url);
 
     // ---- Read (local only)
     let descriptors: FieldDescriptor[] = [];
@@ -333,6 +365,20 @@ export class TaskController {
       const tr = truncate(normaliseWhitespace(clean), MAX_CONTENT_CHARS);
       if (tr.truncated) st.notes.push(copy.errors.tooLong(MAX_CONTENT_CHARS));
       content = { ...content, raw: tr.text };
+      // Language check (F26): the on-device model reads a limited set of languages.
+      const lang = guessLanguage(content.raw);
+      if (!isOnDeviceLanguage(lang)) {
+        if (!opts.allowReducedPrivacy) {
+          st.consent = { kind: 'language', language: lang.name };
+          st.notes.push(copy.status.language(lang.name));
+          st.phase = 'needs_consent';
+          this.step('read', { status: 'done', ms: this.now() - t0 });
+          this.finishAudit(`stopped: ${lang.name} text`);
+          return;
+        }
+        st.notes.push(copy.status.languageRules(lang.name));
+        ai = { ...ai, availability: { ...ai.availability, onDevice: 'unavailable' } };
+      }
       const spans = await findPrivateSpans(content.raw, ai);
       redacted = { source: content.source, origin: content.origin, text: map.redact(content.raw, spans.spans, { source: content.source, origin: content.origin }) };
       st.contentTitle = content.title;
@@ -371,7 +417,8 @@ export class TaskController {
       },
       ai,
     );
-    if (planned.fallback && FALLBACK_NOTES[planned.fallback]) st.notes.push(FALLBACK_NOTES[planned.fallback]!);
+    if (planned.fallback === 'quota') st.notes.push(planned.fromCache ? copy.status.quota : copy.status.quotaTemplate);
+    else if (planned.fallback && FALLBACK_NOTES[planned.fallback]) st.notes.push(FALLBACK_NOTES[planned.fallback]!);
     this.step('plan', { status: 'done', source: planned.source, ms: this.now() - t1 });
 
     // ---- Run (local)
@@ -621,6 +668,16 @@ function fieldsForPlan(plan: Plan, fields: TypedField[]): TypedField[] {
     if (s.tool === 'draft_text') ids.add(s.target);
   }
   return fields.filter((f) => ids.has(f.id));
+}
+
+/** Plan-cache scope: origin + path (no query, no fragment). */
+function safeScope(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.origin}${u.pathname}`;
+  } catch {
+    return '';
+  }
 }
 
 function safeOrigin(url: string): string {

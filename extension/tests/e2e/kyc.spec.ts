@@ -9,11 +9,13 @@ test('fill the KYC demo end-to-end in mock mode', async ({ context, openPanel })
   const panel = await openPanel(url);
 
   // Vault setup with the demo persona.
+  await panel.getByTestId('onboarding-next').click();
   await panel.getByTestId('pass').fill(PASS);
   await panel.getByTestId('pass2').fill(PASS);
   await panel.getByTestId('create-vault').click();
   await expect(panel.getByTestId('recovery-code')).toBeVisible({ timeout: 30_000 });
   await panel.getByTestId('recovery-done').click();
+  await panel.getByTestId('onboarding-done').click();
   await panel.getByTestId('load-persona').click();
   await panel.getByTestId('tab-task').click();
 

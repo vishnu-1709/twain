@@ -6,10 +6,12 @@ test('email -> PDF summary -> joining form (mock)', async ({ context, openPanel 
   const inbox = await context.newPage();
   await inbox.goto(`${SITE}/demo/inbox/index.html#offer`);
   const inboxPanel = await openPanel(`${SITE}/demo/inbox/index.html*`);
+  await inboxPanel.getByTestId('onboarding-next').click();
   await inboxPanel.getByTestId('pass').fill(PASS);
   await inboxPanel.getByTestId('pass2').fill(PASS);
   await inboxPanel.getByTestId('create-vault').click();
   await inboxPanel.getByTestId('recovery-done').click({ timeout: 30_000 });
+  await inboxPanel.getByTestId('onboarding-done').click();
   await inboxPanel.getByTestId('load-persona').click();
   await inboxPanel.getByTestId('tab-task').click();
   await inboxPanel.getByTestId('request').fill('Summarise this email');

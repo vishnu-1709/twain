@@ -18,7 +18,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M7 Vault sync + auth | local parts done | 289 unit total | live Firestore sync + Google sign-in: TODO(setup D) |
 | M8 Calendar + tasks | done | 298 unit total | manual: import the .ics into Google Calendar |
 | M9 Design + polish | done (mock) | 336 unit total | states gallery for screenshots; Playwright screenshots blocked locally |
-| M10 Modes + resilience (freeze) | todo | – | |
+| M10 Modes + resilience (freeze) | done (mock) | 349 unit total | feature freeze after this; bug fixes only |
 | M11 Eval + docs + release | todo | – | |
 | M12 Video + submission | skipped (human-led) | – | |
 
@@ -195,6 +195,29 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   pairs in both themes; review card shows locks/approvals/masked values only; model text is
   never HTML; copy rules (no "!", banned words, emoji) over all of `shared/copy.ts`.
 - Known gaps: Playwright screenshots of every state need a working Chromium (see known issues).
+
+## M10 — Modes and resilience (done, mock)
+- Offline (F24): navigator.onLine + failed-call detection (OfflineError). Cloud-capable calls run
+  on the device when the hybrid backend routes them there; otherwise template plans + rules
+  drafts. Note: "No internet. Doing what I can on this laptop."
+- No Nano (F25): rules-only redaction, field typing in the cloud on redacted labels, REDUCED
+  PRIVACY badge. Model still downloading: rules until ready (F28), progress in the status line.
+- Language (F26): `core/language.ts` script heuristic (13 scripts). Non-English content stops
+  before any model call and asks: "Continue with rules only" (reduced privacy, no Nano spans) or
+  Cancel. Chrome Language Detector API: TODO(setup) verify before use.
+- Quota/429 (F27): one retry after a capped backoff, then a saved plan for the same page shape
+  (`ai/planCache.ts`, persisted in chrome.storage.local; plans with tags are never cached and all
+  cached plans are re-validated), else a template plan. Timeouts fall back the same way.
+- Errors: every failure ends in a readable message (`readableError`); golden-rule stops say
+  "Stopped. A private value was about to leave this laptop. Nothing was sent."; a Preact error
+  boundary replaces a blank panel; closing the panel mid-task cancels and wipes the map.
+- Mock switches for demos/e2e: `?fake=offline|no-nano|downloading|quota|timeout`.
+- Bug found and fixed by these tests: the summary template instruction contained a literal
+  `<PERSON_1>` example, so pages without names had their plan rejected as "unknown tag".
+- Tests: `tests/unit/resilience.test.ts` (offline, failed call, no-Nano, downloading, 429 with
+  retry + saved plan, 429 without cache, timeout, language stop + continue, readable errors,
+  crash path wipes the map). e2e `tests/e2e/resilience.spec.ts` written (blocked locally).
+- FEATURE FREEZE: from here only bug fixes, docs and eval.
 
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.

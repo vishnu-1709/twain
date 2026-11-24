@@ -149,8 +149,26 @@ export function TaskScreen(props: TaskScreenProps) {
           {state.error}
         </p>
       ) : null}
+      {state.phase === 'needs_consent' && state.consent ? (
+        <section class="card" data-testid="consent">
+          <h3>{copy.status.language(state.consent.language)}</h3>
+          <p class="muted">{copy.status.languageRules(state.consent.language)}</p>
+          <div class="btn-row">
+            <button
+              class="btn primary"
+              data-testid="consent-continue"
+              onClick={() => void controller.start(state.request, { allowReducedPrivacy: true }).catch(() => undefined)}
+            >
+              {copy.status.languageContinue}
+            </button>
+            <button class="btn" onClick={() => controller.close()}>
+              {copy.common.cancel}
+            </button>
+          </div>
+        </section>
+      ) : null}
       <Findings findings={state.blocked} />
-      {!running && !state.blocked.length && state.phase !== 'error' ? (
+      {!running && !state.blocked.length && state.phase !== 'error' && state.phase !== 'needs_consent' ? (
         <div class="btn-row">
           <Stamp kind="cleared" /> <span class="muted">{copy.attacks.none}</span>
         </div>

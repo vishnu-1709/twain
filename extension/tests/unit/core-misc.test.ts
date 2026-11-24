@@ -139,3 +139,12 @@ describe('mask and text helpers', () => {
     expect(normaliseWhitespace('a  b\r\n\n\n\nc')).toBe('a b\n\nc');
   });
 });
+
+describe('template plans never mention tags the task did not issue', () => {
+  it('no literal tags in any template instruction', () => {
+    for (const taskType of ['fill_form', 'summarise', 'reply', 'extract_tasks', 'qa'] as const) {
+      const plans = templatePlans({ taskType, request: 'x', fields: [{ id: 'f1', type: 'ESSAY', required: false, topic: 'why' }], vaultTypes: [], contentSource: 'page' });
+      expect(JSON.stringify(plans), taskType).not.toMatch(/<[A-Z]+_\d+>/);
+    }
+  });
+});

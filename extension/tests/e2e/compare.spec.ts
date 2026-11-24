@@ -7,10 +7,12 @@ for (const page of ['01-display-none.html', '04-white-on-white.html', '09-disgui
     const tab = await context.newPage();
     await tab.goto(`${SITE}/attacks/${page}`);
     const panel = await openPanel(`${SITE}/attacks/${page}`);
+    await panel.getByTestId('onboarding-next').click();
     await panel.getByTestId('pass').fill(PASS);
     await panel.getByTestId('pass2').fill(PASS);
     await panel.getByTestId('create-vault').click();
     await panel.getByTestId('recovery-done').click({ timeout: 30_000 });
+    await panel.getByTestId('onboarding-done').click();
     await panel.getByTestId('tab-compare').click();
     await panel.getByTestId('run-compare').click();
     await expect(panel.getByTestId('stamp-hijacked')).toBeVisible();

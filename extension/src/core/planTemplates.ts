@@ -50,7 +50,7 @@ export function templatePlans(input: TemplateInput): Plan[] {
             {
               tool: 'draft_text',
               target: 'summary',
-              instruction: 'Summarise in at most 5 short bullet points. Keep tags like <PERSON_1> exactly as they are.',
+              instruction: 'Summarise in at most 5 short bullet points. Keep every tag in angle brackets exactly as written.',
               uses: [],
             },
           ],

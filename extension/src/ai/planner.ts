@@ -4,8 +4,9 @@
 import { templatePlans } from '../core/planTemplates';
 import { PlanSchema } from '../core/schemas';
 import type { ContentSource, FieldType, InferenceSource, Plan, TaskType, TypedField } from '../core/types';
-import { callModel, GoldenRuleError, TIMEOUTS } from './models';
-import { callOptions, canUseAny, reasonOf, type AiContext, type FallbackReason } from './context';
+import { callModel, GoldenRuleError } from './models';
+import { callOptions, canUseAny, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
+import { cacheable, planCacheKey } from './planCache';
 import { getPrompt } from './prompts';
 import type { ZodType } from 'zod';
 
@@ -27,6 +28,8 @@ export interface PlannerOutput {
   fallback?: FallbackReason;
   /** Exactly what the planner was sent (for the "Cloud saw" view). */
   sent: string[];
+  /** Plans reused from the plan cache after a failure. */
+  fromCache?: number;
 }
 
 export function plannerPrompt(input: PlannerInput, fields: TypedField[]): string {
@@ -68,10 +71,12 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
   const sent: string[] = [];
   let source: InferenceSource = 'cloud';
   let fallback: FallbackReason | undefined;
+  let fromCache = 0;
   for (const group of groups) {
     const prompt = plannerPrompt(input, group);
+    const key = planCacheKey({ ...input, fields: group }, ctx.cacheScope);
     try {
-      const r = await callModel(
+      const r = await withQuotaRetry(ctx, () => callModel(
         {
           job: 'plan',
           mode: 'PREFER_IN_CLOUD',
@@ -80,20 +85,25 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
           system: getPrompt('planner_system'),
           prompt,
           input: { ...input, fields: group },
-          timeoutMs: TIMEOUTS.cloud,
+          timeoutMs: timeoutsOf(ctx).cloud,
         },
         ctx.backend,
         callOptions(ctx),
-      );
+      ));
       sent.push(prompt);
       plans.push(r.data);
+      if (cacheable(r.data)) ctx.planCache?.set(key, r.data);
       if (r.source === 'on-device') source = 'on-device';
     } catch (e) {
       if (e instanceof GoldenRuleError) throw e;
       fallback = reasonOf(e);
-      plans.push(...templates(group));
+      const cached = ctx.planCache?.get(key);
+      if (cached) {
+        plans.push(cached);
+        fromCache++;
+      } else plans.push(...templates(group));
       source = 'rules';
     }
   }
-  return { plans, source, sent, ...(fallback ? { fallback } : {}) };
+  return { plans, source, sent, ...(fallback ? { fallback } : {}), ...(fromCache ? { fromCache } : {}) };
 }

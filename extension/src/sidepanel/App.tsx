@@ -12,6 +12,8 @@ import { AutoLock, DEFAULT_AUTO_LOCK_MINUTES } from '../vault/autoLock';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
 import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { runComparison } from './compare';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PersistedPlanCache } from './planCacheStore';
 import { StatusLine, statusFor } from './components/StatusLine';
 import { TaskController, type PageBridge } from './controller';
 import { readPdfFile } from './pdf';
@@ -71,6 +73,7 @@ export function App() {
   const audit = useMemo(() => new AuditLog(42), []);
   const idle = useMemo(() => new AutoLock(DEFAULT_AUTO_LOCK_MINUTES), []);
   const vaultRef = useRef<Vault | null>(null);
+  const planCache = useMemo(() => new PersistedPlanCache(), []);
 
   const [fb, setFb] = useState<FirebaseStatus | null>(null);
   const [availability, setAvailability] = useState<Availability | null>(null);
@@ -104,6 +107,7 @@ export function App() {
         vault: () => vaultRef.current,
         audit,
         online: () => navigator.onLine,
+        planCache,
       }),
     [backend, audit],
   );
@@ -206,7 +210,11 @@ export function App() {
     };
     window.addEventListener('pointerdown', activity);
     window.addEventListener('keydown', activity);
+    // Panel closed mid-task: cancel cleanly and wipe the placeholder map.
+    const onHide = () => controller.close();
+    window.addEventListener('pagehide', onHide);
     return () => {
+      window.removeEventListener('pagehide', onHide);
       window.clearInterval(idleCheck);
       window.removeEventListener('online', onNet);
       window.removeEventListener('offline', onNet);
@@ -338,7 +346,7 @@ export function App() {
             ))}
           </nav>
         ) : null}
-        {body}
+        <ErrorBoundary onReset={() => controller.close()}>{body}</ErrorBoundary>
       </div>
     </div>
   );
