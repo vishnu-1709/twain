@@ -6,6 +6,7 @@ import { initFirebase, type FirebaseStatus } from '../firebase/init';
 import { copy } from '../shared/copy';
 import { PanelEventSchema } from '../shared/messages';
 import { chromeStore, Vault, type KeyValueStore } from '../vault/vault';
+import { AutoLock, DEFAULT_AUTO_LOCK_MINUTES } from '../vault/autoLock';
 import { chromeBridge, compareBridge, isPdfUrl, requestSiteAccess, resolveTargetTab, type TargetTab } from './bridge';
 import { TaskController, type PageBridge } from './controller';
 import { readPdfFile } from './pdf';
@@ -64,7 +65,8 @@ export function App() {
   const [surface, setSurface] = useState<SurfaceHint>('none');
   const [needsAccess, setNeedsAccess] = useState<string | null>(null);
   const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
-  const [autoLock] = useState(15);
+  const [autoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
+  const idle = useMemo(() => new AutoLock(DEFAULT_AUTO_LOCK_MINUTES), []);
   const [leaks, setLeaks] = useState(0);
   const [droppedDoc, setDroppedDoc] = useState<{ name: string } | null>(null);
   const [chainTitle, setChainTitle] = useState<string | null>(null);
@@ -123,7 +125,16 @@ export function App() {
     };
     chrome.runtime.onMessage.addListener(onMsg);
     let last = 0;
+    // Panel-side fallback: lock even if the service worker was stopped.
+    const idleCheck = window.setInterval(() => {
+      if (vaultRef.current && idle.shouldLock()) {
+        vaultRef.current.lock();
+        setVault(null);
+        controller.close();
+      }
+    }, 30_000);
     const activity = () => {
+      idle.touch();
       if (Date.now() - last < 30_000) return;
       last = Date.now();
       chrome.runtime.sendMessage({ type: 'bg/activity' }).catch(() => undefined);
@@ -131,6 +142,7 @@ export function App() {
     window.addEventListener('pointerdown', activity);
     window.addEventListener('keydown', activity);
     return () => {
+      window.clearInterval(idleCheck);
       window.removeEventListener('online', onNet);
       window.removeEventListener('offline', onNet);
       chrome.runtime.onMessage.removeListener(onMsg);

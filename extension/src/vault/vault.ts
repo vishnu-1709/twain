@@ -48,6 +48,8 @@ export interface StoredVault {
   wrappedByPass: Sealed;
   wrappedByRecovery: Sealed;
   entries: Partial<Record<FieldType, Sealed>>;
+  /** Names of encrypted blobs stored under `blob:<name>`. */
+  blobs?: string[];
   updatedAt: number;
 }
 
@@ -155,9 +157,37 @@ export class Vault {
   async changePassphrase(passphrase: string): Promise<string> {
     if (passphrase.length < 10) throw new Error('passphrase too short');
     const entries = { ...this.cache };
+    const blobs: Record<string, unknown> = {};
+    for (const name of this.stored.blobs ?? []) blobs[name] = await this.openBlob(name);
     const recoveryCode = await this.rekey(passphrase);
     for (const [k, v] of Object.entries(entries)) if (v !== undefined) await this.set(k as FieldType, v);
+    for (const [name, data] of Object.entries(blobs)) if (data !== null) await this.sealBlob(name, data);
     return recoveryCode;
+  }
+
+  // ---------- encrypted blobs (settings, tasks, audit log): same data key, own AAD
+
+  /** Encrypt any JSON value under the vault key and store it. */
+  async sealBlob(name: string, data: unknown): Promise<void> {
+    const key = this.requireKey();
+    if (!/^[a-z][a-z0-9_-]{0,40}$/.test(name)) throw new Error('bad blob name');
+    const storeKey = `blob:${name}`;
+    const prev = ((await this.store.get(storeKey)) as Sealed | undefined)?.v ?? 0;
+    const sealed = await sealText(key, JSON.stringify(data), this.stored.uid, `blob:${name}`, prev + 1);
+    await this.store.set(storeKey, sealed);
+    const names = new Set(this.stored.blobs ?? []);
+    if (!names.has(name)) {
+      this.stored.blobs = [...names, name];
+      await this.persist();
+    }
+  }
+
+  /** Decrypt a stored blob; null if absent. Throws if tampered. */
+  async openBlob<T = unknown>(name: string): Promise<T | null> {
+    const key = this.requireKey();
+    const sealed = (await this.store.get(`blob:${name}`)) as Sealed | undefined;
+    if (!sealed) return null;
+    return JSON.parse(await openText(key, sealed, this.stored.uid, `blob:${name}`)) as T;
   }
 
   private async rekey(passphrase: string): Promise<string> {

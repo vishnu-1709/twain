@@ -15,7 +15,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M4 Forms | done (mock) | 229 unit total | e2e spec written; jsdom end-to-end covers the flow |
 | M5 Email + Docs + chains | done (mock) | 243 unit total | Gmail selectors untested on live Gmail: TODO(setup E) |
 | M6 Attacks + comparison | done (mock) | 277 unit total | naive agent is simulated locally, never a real call |
-| M7 Vault sync + auth | todo | – | |
+| M7 Vault sync + auth | local parts done | 289 unit total | live Firestore sync + Google sign-in: TODO(setup D) |
 | M8 Calendar + tasks | todo | – | |
 | M9 Design + polish | todo | – | |
 | M10 Modes + resilience (freeze) | todo | – | |
@@ -146,6 +146,22 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   findings; attack emails/PDF/visible injections never reach cloud payloads; disguised-label
   field never filled. e2e `tests/e2e/compare.spec.ts` written (blocked locally).
 
+## M7 — Vault crypto, recovery, auto-lock, rules (local parts done)
+- `vault/crypto.ts` (from M4): PBKDF2-SHA256 600,000 iterations, 16-byte salt, AES-GCM-256,
+  random 12-byte IV per record, AAD `uid|entryId|v`; non-extractable keys in memory only.
+- Passphrase setup with strength hint (min 10 chars); recovery code (25 chars, ~125 bits) shown
+  once and wraps the same data key; unlock by passphrase or recovery code; change passphrase
+  re-encrypts everything and issues a new recovery code.
+- Encrypted blobs for settings/tasks/audit (`Vault.sealBlob/openBlob`, AAD `uid|blob:name|v`).
+- Auto-lock: `vault/autoLock.ts` (default 15 min idle), driven by a background alarm and a
+  panel-side fallback timer; lock wipes keys and decrypted values.
+- `vault/sync.ts`: Firestore doc shape `{ciphertext, iv, salt, v, updatedAt}`, validation that
+  mirrors the rules, last-write-wins merge, vault -> sync docs (ciphertext only). No live calls.
+- `firebase/firestore.rules`: owner-only `users/{uid}/{collection}/{docId}`, 4 collections,
+  exact field set with size/type checks, everything else closed.
+- Tests: auto-lock timing, lock wipes, blob round-trip/tamper/swap, sync doc validity, LWW,
+  static checks on the rules file. Emulator rules tests need the Firebase CLI: TODO(setup).
+
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.
 - Fill `.env.local` (Firebase web config, App Check debug token, reCAPTCHA site key, cloud model).
@@ -154,6 +170,9 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 - Remote Config fetch in `firebase/remoteConfig.ts` (unverified).
 - Setup E: send `site/demo/emails/*.txt` to a demo Gmail account and check `content/gmail.ts`
   selectors on live Gmail.
+- M7 live: Google sign-in via `chrome.identity` + `signInWithCredential` (setup D, OAuth client
+  for extension ID `cmfpblhcfmkmcgejadcllpciaccdpikm`), Firestore push/pull in `vault/sync.ts`,
+  rules tests with the Firestore emulator.
 - Verify `firebase/init.ts`, `firebase/appcheck.ts`, `firebase/auth.ts` against current docs.
 
 ## Known issues
