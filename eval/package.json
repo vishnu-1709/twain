@@ -1,0 +1,12 @@
+{
+  "name": "@twain/eval",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "eval": "tsx run.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

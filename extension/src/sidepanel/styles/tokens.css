@@ -1,0 +1,84 @@
+/* Design tokens: "declassified file". Paper + ink, red for attacks only, green for on-device/cleared only. */
+:root {
+  --paper: #f4f1ea;
+  --paper-2: #ebe6da;
+  --paper-3: #e1dac9;
+  --ink: #151515;
+  --ink-2: #3d3a35;
+  --ink-3: #5c574e; /* AA on paper for small text */
+  --rule: #c9c1ae;
+  --red: #b3261e;
+  --red-wash: #f3dcd9;
+  --green: #2e6b3a;
+  --green-wash: #dce9dd;
+  --amber: #8a5a00; /* only used for warnings on paper; AA */
+  --focus: #151515;
+  --bar: #151515;
+  --bar-text: #f4f1ea;
+
+  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --radius: 2px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --dur: 360ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  color-scheme: light;
+}
+
+/* Night ops */
+:root[data-theme='dark'] {
+  --paper: #121212;
+  --paper-2: #1b1b1b;
+  --paper-3: #262626;
+  --ink: #ece6d6;
+  --ink-2: #c8c1b0;
+  --ink-3: #a39c8b;
+  --rule: #3a3a3a;
+  --red: #ff6b5e;
+  --red-wash: #3a1714;
+  --green: #6fbf7e;
+  --green-wash: #15291a;
+  --amber: #e0a100;
+  --focus: #e0a100;
+  --bar: #e0a100;
+  --bar-text: #121212;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --paper: #121212;
+    --paper-2: #1b1b1b;
+    --paper-3: #262626;
+    --ink: #ece6d6;
+    --ink-2: #c8c1b0;
+    --ink-3: #a39c8b;
+    --rule: #3a3a3a;
+    --red: #ff6b5e;
+    --red-wash: #3a1714;
+    --green: #6fbf7e;
+    --green-wash: #15291a;
+    --amber: #e0a100;
+    --focus: #e0a100;
+    --bar: #e0a100;
+    --bar-text: #121212;
+    color-scheme: dark;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur: 0ms;
+  }
+}

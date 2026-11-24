@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["chrome", "vite/client"],
+    "baseUrl": "."
+  },
+  "include": ["src", "tests", "manifest.config.ts", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+}

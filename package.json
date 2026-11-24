@@ -1,0 +1,22 @@
+{
+  "name": "twain",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Twain: an AI agent for private email, documents and forms. Device and cloud work together. Your secrets never meet the cloud.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "workspaces": ["extension", "site", "eval"],
+  "scripts": {
+    "dev": "npm run dev -w extension",
+    "dev:mock": "npm run dev:mock -w extension",
+    "build": "npm run build -w extension && node scripts/zip.mjs",
+    "build:mock": "npm run build:mock -w extension",
+    "typecheck": "npm run typecheck -w extension",
+    "test": "npm test -w extension",
+    "e2e": "npm run build:mock && npm run e2e -w extension",
+    "eval": "npm run eval -w eval",
+    "site:dev": "node scripts/serve.mjs site 4173",
+    "deploy": "cd firebase && firebase deploy --only hosting,firestore:rules"
+  }
+}
