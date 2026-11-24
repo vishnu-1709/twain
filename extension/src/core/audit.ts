@@ -79,6 +79,18 @@ export class AuditLog {
     return task.leakCount;
   }
 
+  /** Load saved tasks (decrypted from the vault); ids continue after the highest one. */
+  restore(saved: AuditTask[]): void {
+    const ids = new Set(this.tasks.map((t) => t.id));
+    for (const t of saved) if (!ids.has(t.id)) this.tasks.push(t);
+    this.tasks.sort((a, b) => a.id - b.id);
+    this.nextId = Math.max(this.nextId, ...this.tasks.map((t) => t.id + 1));
+  }
+
+  clear(): void {
+    this.tasks = [];
+  }
+
   all(): AuditTask[] {
     return [...this.tasks];
   }

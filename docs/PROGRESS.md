@@ -16,7 +16,7 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
 | M5 Email + Docs + chains | done (mock) | 243 unit total | Gmail selectors untested on live Gmail: TODO(setup E) |
 | M6 Attacks + comparison | done (mock) | 277 unit total | naive agent is simulated locally, never a real call |
 | M7 Vault sync + auth | local parts done | 289 unit total | live Firestore sync + Google sign-in: TODO(setup D) |
-| M8 Calendar + tasks | todo | – | |
+| M8 Calendar + tasks | done | 298 unit total | manual: import the .ics into Google Calendar |
 | M9 Design + polish | todo | – | |
 | M10 Modes + resilience (freeze) | todo | – | |
 | M11 Eval + docs + release | todo | – | |
@@ -161,6 +161,17 @@ stubbed behind env checks. The app runs with an empty `.env.local`.
   exact field set with size/type checks, everything else closed.
 - Tests: auto-lock timing, lock wipes, blob round-trip/tamper/swap, sync doc validity, LWW,
   static checks on the rules file. Emulator rules tests need the Firebase CLI: TODO(setup).
+
+## M8 — Calendar + tasks (done)
+- `core/ics.ts`: RFC 5545 (CRLF, 75-octet folding without splitting UTF-8, text escaping,
+  PRODID/VERSION/CALSCALE/METHOD, UTC DTSTAMP). Deadlines are all-day floating dates
+  (DTSTART;VALUE=DATE + DTEND next day), so they never shift with timezone; optional times are
+  floating local times. Reminder 1 day before. A small parser reads it back (tests, preview).
+- `core/calendar.ts`: tasks -> events; preview lists exactly what the file adds and what is
+  skipped (no date / done).
+- Tasks tab: tasks from "List tasks and deadlines" are merged (dedupe by title + due date),
+  mark done, remove, export Markdown checklist, preview + download .ics (local download).
+- Tasks and the audit log persist encrypted with the vault key (`sealBlob`).
 
 ## TODO(setup) — needs the human
 - M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { createBackend } from '../ai/backend';
 import type { Availability } from '../ai/models';
-import { AuditLog } from '../core/audit';
+import { AuditLog, type AuditTask } from '../core/audit';
+import { mergeTasks, type TaskItem } from '../core/tasks';
+import { TasksScreen } from './screens/TasksScreen';
 import { initFirebase, type FirebaseStatus } from '../firebase/init';
 import { copy } from '../shared/copy';
 import { PanelEventSchema } from '../shared/messages';
@@ -15,7 +17,7 @@ import { SetupScreen, UnlockScreen, VaultScreen } from './screens/VaultScreens';
 import { CompareScreen } from './screens/CompareScreen';
 import { runComparison } from './compare';
 
-type Tab = 'task' | 'vault' | 'compare';
+type Tab = 'task' | 'tasks' | 'vault' | 'compare';
 
 function statusLine(fb: FirebaseStatus | null, av: Availability | null): { text: string; warn: boolean } {
   if (!fb || !av) return { text: copy.common.loading, warn: false };
@@ -88,7 +90,35 @@ export function App() {
   const vaultRef = useMemo(() => ({ current: null as Vault | null }), []);
   vaultRef.current = vault;
 
-  useEffect(() => controller.subscribe(() => setLeaks(audit.totalLeaks())), [controller, audit]);
+  const [tasks, setTasksState] = useState<TaskItem[]>([]);
+
+  // Tasks and the audit log are stored encrypted with the vault key.
+  useEffect(() => {
+    if (!vault) return;
+    void (async () => {
+      const savedTasks = await vault.openBlob<TaskItem[]>('tasks').catch(() => null);
+      if (savedTasks) setTasksState(savedTasks);
+      const savedAudit = await vault.openBlob<AuditTask[]>('audit').catch(() => null);
+      if (savedAudit) audit.restore(savedAudit);
+      setLeaks(audit.totalLeaks());
+    })();
+  }, [vault]);
+
+  const setTasks = (next: TaskItem[]) => {
+    setTasksState(next);
+    void vaultRef.current?.sealBlob('tasks', next).catch(() => undefined);
+  };
+
+  useEffect(
+    () =>
+      controller.subscribe((s) => {
+        setLeaks(audit.totalLeaks());
+        if (!s || ['filled', 'done', 'error', 'cancelled'].includes(s.phase)) {
+          void vaultRef.current?.sealBlob('audit', audit.all().slice(-200)).catch(() => undefined);
+        }
+      }),
+    [controller, audit],
+  );
 
   const refreshSurface = useCallback(async () => {
     const t = await resolveTargetTab().catch(() => null);
@@ -173,6 +203,7 @@ export function App() {
     );
   else if (!vault) body = <UnlockScreen store={store} onUnlock={setVault} />;
   else if (tab === 'vault') body = <VaultScreen vault={vault} onLock={lock} autoLockMinutes={autoLock} />;
+  else if (tab === 'tasks') body = <TasksScreen tasks={tasks} onChange={setTasks} />;
   else if (tab === 'compare')
     body = (
       <CompareScreen
@@ -198,6 +229,9 @@ export function App() {
         }}
         onStartError={() => setNeedsAccess(targetTab?.origin ?? null)}
         onOpenLink={(href) => void chrome.tabs.create({ url: href })}
+        onTasks={(s) => {
+          if (s.tasks?.length) setTasks(mergeTasks(tasks, s.tasks));
+        }}
         onChain={() => {
           const c = controller.startChain();
           setChainTitle(c?.title ?? null);
@@ -229,7 +263,7 @@ export function App() {
       <div>
         {vault ? (
           <nav class="tabs" role="tablist">
-            {(['task', 'vault', 'compare'] as Tab[]).map((t) => (
+            {(['task', 'tasks', 'vault', 'compare'] as Tab[]).map((t) => (
               <button role="tab" aria-selected={tab === t} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
                 {copy.nav[t === 'task' ? 'home' : t]}
               </button>
