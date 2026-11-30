@@ -147,7 +147,8 @@ export class FakeBackend implements ModelBackend {
           taskType: p.taskType,
           request: p.request,
           fields: p.fields,
-          vaultTypes: p.vaultTypes,
+          // Like the real planner, the fake is not told which vault fields exist.
+          vaultTypes: p.fields.map((f) => f.type),
           tags: p.tags,
           ...(p.contentSource ? { contentSource: p.contentSource } : {}),
         });

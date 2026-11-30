@@ -118,6 +118,17 @@ const RULES: Rule[] = [
     re: /(?<![\d+])(?:(?:\+|00)91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g,
     check: (_v, text, start) => !near(text, start, BANK_WORDS, 24),
   },
+  // International numbers (+44 20 7946 0958), and Indian landlines (080 4567 8900).
+  { type: 'PHONE', re: /(?<![\d+])(?:\+|00)\d{1,3}(?:[\s.()-]*\d){7,12}(?!\d)/g },
+  { type: 'PHONE', re: /(?<![\d+-])0\d{2,4}[\s-]?\d{3,4}[\s-]?\d{4}(?!\d)/g, check: (v, text, start) => !near(text, start, BANK_WORDS, 24) && /^\d{10,11}$/.test(v.replace(/\D/g, '')) },
+  // Obfuscated email: name [at] site [dot] com.
+  { type: 'EMAIL', re: /[A-Za-z0-9._%+-]+\s?(?:\[at\]|\(at\))\s?[A-Za-z0-9-]+(?:(?:\.|\s?(?:\[dot\]|\(dot\))\s?)[A-Za-z0-9-]+)+/gi },
+  // Other identity numbers: passport (letter + 7 digits), US SSN, and any long digit run. A wrong
+  // check digit or an unknown format is still private, so it is tagged as ID.
+  { type: 'ID', re: /(?<![A-Za-z0-9])[A-Z]\d{7}(?![A-Za-z0-9])/g },
+  { type: 'ID', re: /(?<![\d-])\d{3}-\d{2}-\d{4}(?![\d-])/g },
+  { type: 'ID', re: /(?<![\d+.,/-])\d{4}[ -]\d{4}[ -]\d{4}(?![\d-])/g },
+  { type: 'ID', re: /(?<![\w+.,/-])\d{9,19}(?![\w])/g },
   {
     type: 'AMOUNT',
     re: /(?:₹|\bRs\.?|\bINR)\s?\d[\d,]*(?:\.\d{1,2})?(?:\s?(?:lakhs?|crores?|k)\b)?(?:\s?(?:per|\/)\s?(?:month|annum|year))?/gi,

@@ -179,7 +179,7 @@ describe('planner and drafter', () => {
     map.assign({ type: 'PERSON', raw: 'Asha Raman', source: 'email', origin: 'https://mail.google.com' });
     const fake = new FakeBackend();
     const out = await planTask(
-      { request: 'Fill this form', taskType: 'fill_form', fields: [{ id: 'f1', type: 'FULL_NAME', required: true }], tags: map.tagList(), vaultTypes: ['FULL_NAME'] },
+      { request: 'Draft a reply', taskType: 'reply', fields: [], tags: map.tagList(), vaultTypes: [], contentSource: 'email' },
       await ctxFor(fake, map),
     );
     expect(out.source).toBe('cloud');

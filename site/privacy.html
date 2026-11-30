@@ -9,7 +9,7 @@
   </head>
   <body>
     <main class="wrap">
-      <p class="kicker">Privacy policy · Draft · Last updated 24 November 2026</p>
+      <p class="kicker">Privacy policy · Last updated 30 November 2026</p>
       <h1>Privacy</h1>
       <p>Twain is a Chrome extension that helps with email, documents and forms. It is built so that your personal details stay on your laptop.</p>
 
@@ -22,7 +22,9 @@
       </ul>
 
       <h2>What may go to the cloud</h2>
-      <p>When the cloud model is used (Google Firebase AI Logic), it receives only: your request with private details replaced by tags, a list of form field types (for example <span class="mono">f1: FULL_NAME</span>), and redacted text with tags. It never receives raw page, email or document text, and never your real values. Twain checks every cloud-bound request for real values and stops if it finds one. The audit log shows exactly what was sent.</p>
+      <p>When the cloud model is used (Google Firebase AI Logic), Twain sends your request, form field types (for example <span class="mono">f1: FULL_NAME</span>), and, for summaries, answers and replies, the text of the page, email or document after private details have been replaced by tags. For forms, no page or document text is sent.</p>
+      <p>Finding private details is best effort. Twain tags your vault values and common variants, and numbers, emails and phones that match its rules. It can miss typos, nicknames, unknown formats, and other people's names. Without the on-device model, Twain shows you the exact text and asks before sending it. A check stops calls that still contain a known private value. The audit log shows what was sent.</p>
+      <p>One demo exception: on Twain's own demo site, comparison mode sends the demo page and a fictional persona to the cloud to show what an unprotected agent would try. It is refused if your own vault values would be included.</p>
       <p>Firebase App Check and anonymous sign-in are used to protect the service from abuse. They do not carry your personal details.</p>
 
       <h2>Sync (optional, not yet enabled)</h2>
@@ -42,7 +44,7 @@
       <p>Settings → <em>Clear all local data</em> deletes the vault, tasks and log from your laptop. Removing the extension does the same.</p>
 
       <h2>Contact</h2>
-      <p class="note">TODO(setup): add a contact address for privacy questions before publishing.</p>
+      <p>Questions: <a href="https://github.com/vishnu-1709/twain/issues">open an issue on GitHub</a>.</p>
       <p class="note"><a href="index.html">Back to Twain</a></p>
     </main>
   </body>

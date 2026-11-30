@@ -98,14 +98,18 @@ export function canReachCloud(mode: InferenceMode): boolean {
 }
 
 /** Golden rule 1, checked before any call leaves this function. */
-export function guardCall(call: Pick<ModelCall<unknown>, 'mode' | 'rawAllowed' | 'prompt' | 'system' | 'input' | 'demoNaive'> & { job?: JobKind }, rawValues: readonly string[] = []): void {
+export function guardCall(call: Pick<ModelCall<unknown>, 'mode' | 'rawAllowed' | 'prompt' | 'system' | 'input' | 'demoNaive'> & { job?: JobKind }, rawValues: readonly string[] = [], vault: readonly RegExp[] = []): void {
   const demoException = call.demoNaive === true && call.job === 'naive' && call.mode === 'ONLY_IN_CLOUD';
   if (call.rawAllowed && call.mode !== 'ONLY_ON_DEVICE' && !demoException) {
     throw new GoldenRuleError(`raw content is only allowed in ONLY_ON_DEVICE calls (got ${call.mode})`);
   }
   // The demo exception still refuses any of the user's own (non-persona) values.
-  if ((!call.rawAllowed || demoException) && canReachCloud(call.mode) && rawValues.length) {
+  if ((!call.rawAllowed || demoException) && canReachCloud(call.mode) && (rawValues.length || vault.length)) {
     const hay = `${call.system ?? ''}\n${call.prompt}\n${call.input === undefined ? '' : JSON.stringify(call.input)}`;
+    for (const re of vault) {
+      re.lastIndex = 0;
+      if (re.test(hay)) throw new GoldenRuleError(`private vault value found in a ${call.mode} prompt`);
+    }
     for (const raw of rawValues) {
       // Same matcher the redactor uses for known values: whole words, flexible digit spacing.
       const re = raw.trim().length >= 4 ? knownValuePattern(raw) : null;
@@ -123,6 +127,8 @@ export function parseJsonText(text: string): unknown {
 export interface CallOptions {
   /** Raw values of the current task; cloud-capable prompts must contain none. */
   rawValues?: readonly string[];
+  /** Matchers for the user's vault values and their variants; the same ones redaction uses. */
+  vaultMatchers?: readonly RegExp[];
   now?: () => number;
   /** Called once per attempt for the audit log. */
   onAttempt?: (info: { job: JobKind; mode: InferenceMode; source: InferenceSource; ms: number; ok: boolean; payload: string; note?: string }) => void;
@@ -161,7 +167,7 @@ function jsonSchemaOf(schema: ZodType<unknown>): object | null {
  * One retry on invalid JSON / schema mismatch. Errors are typed so callers can fall back.
  */
 export async function callModel<T>(call: ModelCall<T>, backend: ModelBackend, opts: CallOptions = {}): Promise<ModelResult<T>> {
-  guardCall(call, opts.rawValues);
+  guardCall(call, opts.rawValues, call.demoNaive ? [] : opts.vaultMatchers);
   const now = opts.now ?? (() => Date.now());
   const payload = `${call.system ? `${call.system}\n---\n` : ''}${call.prompt}`;
   const jsonSchema = jsonSchemaOf(call.schema);

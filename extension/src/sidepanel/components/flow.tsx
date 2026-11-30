@@ -195,10 +195,11 @@ function humanFields(rows: ReviewRow[]): string {
 
 /** What the cloud saw, in one human sentence, plus what stayed on this laptop. */
 export function PrivacyCard({ state, details, onToggleDetails }: { state: TaskState; details: boolean; onToggleDetails: () => void }) {
-  const sentSomething = state.cloud.length > 0;
+  const reached = state.cloud.filter((c) => c.reached);
+  const sentSomething = reached.length > 0;
   // Tags in what was actually sent (the part after the system prompt), and only tags this task issued.
   const issued = new Set(state.laptop.map((l) => l.tag));
-  const tagsSent = [...new Set(state.cloud.flatMap((c) => c.text.split('\n---\n').slice(-1)[0]!.match(/<[A-Z]+_\d+>/g) ?? []))].filter((t) => issued.has(t));
+  const tagsSent = [...new Set(reached.flatMap((c) => c.text.split('\n---\n').slice(-1)[0]!.match(/<[A-Z]+_\d+>/g) ?? []))].filter((t) => issued.has(t));
   const sentence = !sentSomething
     ? copy.flow.privacyNone
     : state.taskType === 'fill_form'

@@ -38,9 +38,11 @@ export function plannerPrompt(input: PlannerInput, fields: TypedField[]): string
     `Request: ${input.request}`,
     `Task type: ${input.taskType}`,
     `Sources open: ${input.contentSource ?? 'none'}`,
-    `Vault has: ${input.vaultTypes.join(', ') || 'nothing'}`,
-    `Tags: ${input.tags.map((t) => `${t.tag} ${t.type}`).join(', ') || 'none'}`,
   ];
+  // Forms: request, field types and whether a document is open. Not which vault fields exist.
+  if (input.taskType !== 'fill_form') {
+    lines.push(`Tags: ${input.tags.map((t) => `${t.tag} ${t.type}`).join(', ') || 'none'}`);
+  }
   if (fields.length) {
     lines.push('Fields:');
     for (const f of fields) lines.push(`${f.id}: ${f.type}${f.required ? ' required' : ''}${f.topic ? ` topic "${f.topic}"` : ''}`);
@@ -89,7 +91,7 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
           schema: PlanSchema as unknown as ZodType<Plan>,
           system: getPrompt('planner_system'),
           prompt,
-          input: { ...input, fields: group },
+          input: { ...input, fields: group, vaultTypes: [] },
           timeoutMs: timeoutsOf(ctx).cloud,
         },
         ctx.backend,

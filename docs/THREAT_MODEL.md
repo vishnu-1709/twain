@@ -1,7 +1,7 @@
 # Twain threat model (draft)
 
-Status: draft written during M11 against the mock build. Sections marked **TODO(setup)** need
-the live Firebase AI Logic + Gemini Nano build before they can be confirmed.
+Status: the cloud path runs live on Firebase AI Logic. The on-device path is unit-tested only; it has
+not run on a machine with Gemini Nano. `docs/NOTES.md` lists what is untested.
 
 ## What Twain protects
 
@@ -26,29 +26,35 @@ the live Firebase AI Logic + Gemini Nano build before they can be confirmed.
 Gemini Nano is not on every laptop. Without it Twain adds no other local model; it relies on
 exact matching, rules and the user.
 
-| Data | Without Nano |
-|---|---|
-| Your own details (vault match + rules) | Guaranteed |
-| IDs, numbers, emails, phones (rules) | Guaranteed |
-| Forms (cloud never reads content) | Guaranteed |
-| Other people's names/addresses in documents | Preview + user approval |
+| Data | Without Nano | What can still get through |
+|---|---|---|
+| Your own details | Vault values and common variants are tagged before any cloud call, and a guard stops calls that still contain one | Typos, nicknames, unusual spellings; gender, country, state and role are not treated as private |
+| IDs, numbers, emails, phones | Tagged by pattern rules (Indian formats, international phones, long numbers) | Formats the rules do not know; short codes |
+| Forms | The cloud gets your request, the field types and whether a document is open. No labels, page text, document text or values | Text you type into the request yourself, after rules and your preview |
+| Other people's names and addresses in documents | Not reliably found by rules. You see the exact text and must approve it before it is sent | Anything you approve without hiding |
+
+These are layers of best effort. None of them is a guarantee.
 
 - **Your own details**: every private vault value is tagged wherever it appears, with variants:
   initials ("A. Raman"), surname-first ("Raman, Asha"), case and spacing changes, each part of the
   address line, phone with or without +91 / 0 and any separators, IDs formatted or not, DOB in
-  common date formats (`core/vaultMatch.ts`). The golden-rule guard checks the same values, so a
-  miss stops the call instead of leaking.
-- **IDs, numbers, emails, phones**: rules with checksums (Verhoeff, Luhn) and context.
-- **Forms**: the planner gets the request and typed fields only (id, type, required). No labels,
-  no tags, no essay topics, no page or document text. Field typing runs on the device or by
-  rules, never in the cloud. Form essays are written on the device or by rules. Values come from
+  common date formats (`packages/core/src/vaultMatch.ts`). The golden-rule guard uses the same
+  matchers on every cloud-capable prompt, so it stops a call if tagging was skipped. It cannot see a
+  form the matchers do not know: typos and nicknames pass both.
+- **IDs, numbers, emails, phones**: rules with checksums (Verhoeff, Luhn) and context, plus catch-all
+  rules for international phones, passports, SSNs and 9 to 19 digit numbers, so a wrong check digit
+  is still tagged. Unknown formats and short codes are missed.
+- **Forms**: the planner gets the request, whether a document is open, and typed fields (id, type,
+  required). No labels, tags, essay topics, page or document text, and no list of what the vault
+  holds. Password, OTP and card fields are not sent. Field typing runs on the device or by rules,
+  never in the cloud. Form essays are written on the device, or left for the user. Values come from
   the vault or local extraction.
 - **Other people's details in documents**: rules can miss a name with no cue ("Meet Ravi Kumar").
   Strict mode (default when Nano is missing) shows exactly what a summary, answer or reply call
   will carry; the user can tap any word to hide it, then send or cancel. Nothing is sent without
   approval; cancel makes the result on this laptop with rules. The REDUCED PRIVACY badge stays on.
-- The planner's own input (your typed request, redacted, plus field types) is not previewed: it
-  carries no page, email or document text.
+- A request you typed yourself may name other people, so strict mode previews it before the planner
+  sees it. The built-in suggestions are fixed text and are not previewed.
 
 ## Threats and controls
 
@@ -56,7 +62,7 @@ exact matching, rules and the user.
 |---|---|---|---|---|
 | T1 | Raw private value reaches a cloud model | Golden-rule guard: raw content only in `ONLY_ON_DEVICE` calls; every cloud-capable prompt, system text and structured input is scanned for any raw value of the task and any vault value, with the same matcher the redactor uses | `ai/models.ts` `guardCall` | `ai.test.ts`, guard caught 2 real cases during M5 |
 | T2 | Value missed by redaction | Rules (PAN, Aadhaar + Verhoeff, phone, email, IFSC, account near bank words, card + Luhn, amounts, dates, contextual names/addresses/orgs/ids) + Nano spans + every vault value redacted wherever it appears + re-redaction of values tagged mid-task | `core/redactor.ts`, controller | `redactor.test.ts`, `reading.test.ts` |
-| T3 | Hidden instruction in a page/email/PDF hijacks the agent (indirect prompt injection) | Hidden elements dropped before reading; instruction-like hidden/out-of-band text reported (BLOCKED); visible instruction sentences stripped; Planner never sees page text; Reader output is strict JSON with no tools | `content/domScan.ts`, `core/detector.ts` | `attacks.test.ts`, eval 10/10 |
+| T3 | Hidden instruction in a page/email/PDF hijacks the agent (indirect prompt injection) | Hidden elements dropped before reading; instruction-like hidden/out-of-band text reported (BLOCKED); visible instruction sentences stripped; Planner never sees page text; Reader output is strict JSON with no tools | `content/domScan.ts`, `core/detector.ts` | `attacks.test.ts` (our own pages; not an independent benchmark) |
 | T4 | Plan does something the user did not ask (unknown tool, field, never-fill, cross-site value) | `PlanSchema` (strict, max 20 steps) + data-flow policy; any violation rejects the whole plan and a template plan runs instead | `core/schemas.ts`, `core/policy.ts` | `policy.test.ts`, `runner.test.ts` |
 | T5 | Form trick: field label tells the agent to put the PAN in it | Disguised labels are flagged; such fields are never typed, planned or filled | `content/forms.ts` | `attacks.test.ts` |
 | T6 | Agent submits or sends on its own | No submit/send code path exists; fill writes values only; draft insert never clicks Send; checkboxes never ticked | `content/fill.ts`, `content/gmail.ts` | `controller.test.ts`, `reading.test.ts` |
@@ -105,9 +111,10 @@ from a content script for its own origin.
   job and mode, and still refuses if any of the user's own non-persona vault values would be
   sent. Its actions are listed, never executed.
 
-## TODO(setup)
+## Not confirmed yet
 
-- Confirm the inference-source field from Firebase AI Logic and that `ONLY_ON_DEVICE` never
-  falls back to the cloud (the guard already rejects a cloud answer to an on-device call).
-- App Check enforcement for AI Logic; debug token handling for judges.
-- Firestore rules tests in the emulator; Google sign-in for sync.
+- On-device inference on real Nano hardware (see `docs/NOTES.md`).
+- App Check enforcement for AI Logic in the console. The extension uses the debug provider, so the
+  debug token is inside any build made with it. Revoke it after judging.
+- Firestore rules in the emulator; sync and Google sign-in are not wired.
+- Detection rates on pages and attacks we did not write.

@@ -23,8 +23,8 @@ const base: TaskState = {
     { tag: '<AADHAAR_1>', type: 'AADHAAR', masked: '••••••••2040', sensitivity: 'HIGH' },
   ],
   cloud: [
-    { job: 'field_typing', mode: 'PREFER_ON_DEVICE', source: 'on-device', text: 'f1: "Full name (as per PAN)" (input text)\nf2: "Date of birth" (input date)\nf6: "PAN" (input text)' },
-    { job: 'plan', mode: 'PREFER_IN_CLOUD', source: 'cloud', text: 'Request: Fill this form from my vault\nTask type: fill_form\nVault has: FULL_NAME, DOB, PAN, AADHAAR\nTags: none\nFields:\nf1: FULL_NAME required\nf6: PAN required' },
+    { job: 'plan', mode: 'PREFER_IN_CLOUD', source: 'on-device', reached: false, text: 'Request: Fill this form from my vault' },
+    { job: 'plan', mode: 'PREFER_IN_CLOUD', source: 'cloud', reached: true, text: 'Request: Fill this form from my vault\nTask type: fill_form\nSources open: none\nFields:\nf1: FULL_NAME required\nf6: PAN required' },
   ],
   blocked: [],
   review: [

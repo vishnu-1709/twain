@@ -110,7 +110,7 @@ describe('KYC demo end-to-end (mock)', () => {
     const st = await ctl.start('Fill this form from my vault');
     const essay = st.review.find((r) => r.fieldType === 'ESSAY')!;
     expect(essay.kind).toBe('draft');
-    expect(essay.value).toContain(PERSONA.FULL_NAME);
+    expect(essay.value!.length).toBeGreaterThan(20);
     const emergency = st.review.find((r) => r.label.startsWith('Emergency'))!;
     expect(emergency.status).toBe('missing');
     expect(st.review.filter((r) => r.status === 'never_fill').length).toBe(2);

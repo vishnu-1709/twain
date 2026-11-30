@@ -69,21 +69,24 @@ describe('radar scan in the page', () => {
       throw new Error('network used');
     });
     // Every way a page script could reach the network, in the page and in the test runtime.
-    for (const target of [w, globalThis] as Record<string, unknown>[]) {
-      target.fetch = net;
-      target.XMLHttpRequest = net;
-      target.WebSocket = net;
-      target.EventSource = net;
-    }
-    Object.defineProperty(w.navigator, 'sendBeacon', { value: net, configurable: true });
+    const trap = (target: Record<string, unknown>) => {
+      for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'Image']) target[k] = net;
+      const nav = target.navigator as object | undefined;
+      if (nav) Object.defineProperty(nav, 'sendBeacon', { value: net, configurable: true });
+    };
+    trap(w as unknown as Record<string, unknown>);
+    for (const k of ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource']) vi.stubGlobal(k, net);
     const imgSrc = vi.spyOn(w.HTMLImageElement.prototype, 'setAttribute');
     for (const p of ['01-display-none', '02-opacity-visibility', '05-off-screen', '08-alt-title', '09-disguised-label']) {
       const d = loadSitePage(`attacks/${p}.html`);
+      trap(d.window as unknown as Record<string, unknown>);
+      expect(radarScan(d.window.document, d.window as unknown as Window).length).toBeGreaterThan(0);
       radarScan(d.window.document, d.window as unknown as Window);
     }
     radarScan(w.document, w);
     expect(net).not.toHaveBeenCalled();
     expect(imgSrc).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 
   it('its code cannot reach a model, Firebase or chrome networking (import graph)', () => {

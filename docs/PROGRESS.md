@@ -353,6 +353,15 @@ need the human first:
 - Found live and fixed: password/OTP fields were sent to the planner and made an empty second call;
   without Nano, essay fields got filler text (now left for the user).
 
+## Privacy fixes and honest wording (done, 2026-11-30)
+- Wider rules (international phones, landlines, passports, SSN, long numbers, obfuscated email) and
+  vault variants (joined names, initials, spacing inside words, month + year). 18 new core tests.
+- The guard now uses the vault matchers too. Forms no longer send the vault-field list or never-fill
+  fields. Strict mode previews typed requests before planning. The privacy card counts only calls
+  that reached the cloud. The radar test traps every window it scans.
+- README / THREAT_MODEL: "Guaranteed" replaced by what each layer does and what gets through.
+  EVAL labelled as mock-model results; the simulated naive agent is not presented as independent.
+
 ## TODO(setup) — needs the human
 - On a machine with Nano: run Settings → Run self-test and the on-device paths listed in NOTES.
 - Remote Config fetch in `firebase/remoteConfig.ts` (unverified).

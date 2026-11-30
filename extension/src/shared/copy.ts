@@ -200,6 +200,7 @@ export const copy = {
     approve: 'Send this',
     cancel: 'Do not send',
     notSent: 'Not sent. Made on this laptop with rules only.',
+    planNotSent: 'Request not sent. Planned on this laptop.',
     hiddenCount: (n: number) => `${n} word${n === 1 ? '' : 's'} hidden.`,
     setting: 'Strict mode: preview before sending',
     settings: { auto: 'When the on-device model is missing (default)', always: 'Always', off: 'Off' },

@@ -25,9 +25,9 @@ export const PROMPT_DEFAULTS = {
     '{"tool":"draft_text","target":"f2 or reply or summary","instruction":"...","uses":[]} | ' +
     '{"tool":"ask_user","question":"..."}. ' +
     'source must be the source on the "Sources open" line; if it is none, never use read_content or extract. ' +
-    'A value is vault.TYPE (only if TYPE is on the "Vault has" line and equals the field type), or $sN.TYPE where step N (1-based, earlier) is an extract whose want lists TYPE, or a listed tag. ' +
-    'fill_form: one fill_field per fillable field. If sources are open, extract every type that the vault lacks plus ROLE, ORG, DATE and AMOUNT fields, and fill from $sN.TYPE. ' +
-    'For an ESSAY field use draft_text with target set to that field id and uses []. Skip fields with no value. ' +
+    'A value is vault.TYPE where TYPE equals the field type, or $sN.TYPE where step N (1-based, earlier) is an extract whose want lists TYPE, or a listed tag. ' +
+    'fill_form: one fill_field per fillable field. If a source is open, start with read_content and one extract of the ROLE, ORG, DATE and AMOUNT types that appear in Fields, and fill those fields from $sN.TYPE. ' +
+    'For an ESSAY field use draft_text with target set to that field id and uses []. Skip OTHER fields. ' +
     'Never fill PASSWORD, OTP, CARD_NUMBER or CVV. ' +
     'summarise, qa: read_content, then draft_text with target summary. reply: read_content, then draft_text with target reply. ' +
     'extract_tasks: read_content, extract DATE, then draft_text with target summary and the instruction: List every action the reader must take, one per line, as "- task (due: date)". ' +

@@ -73,6 +73,8 @@ function nameVariants(full: string): string[] {
     `${esc(first[0]!)}\\.?\\s*${middle.map((m) => `(?:${esc(m[0]!)}\\.?\\s*)?`).join('')}${esc(last)}`, // A. Raman
     `${esc(first)}\\s+${esc(last[0]!)}\\.`, // Asha R.
     `${esc(last)},?\\s+${esc(first[0]!)}\\.?`, // Raman, A.
+    parts.map(esc).join('[\\s._-]?'), // ashaRaman, asha_raman, Asha-Raman
+    parts.map((p) => `${esc(p[0]!)}\\.\\s?`).join('').replace(/\\s\?$/, ''), // A.R. / A. R.
   ];
   return out;
 }
@@ -90,6 +92,7 @@ function dateVariants(raw: string): string[] {
     `${d.y}-${mm}-${dd}`,
     `${day}\\s+${month},?\\s+${d.y}`,
     `${month}\\s+${day},?\\s+${d.y}`,
+    `${month},?\\s+${d.y}`, // August 2003
   ];
 }
 
@@ -117,6 +120,8 @@ export function vaultMatchers(entries: Partial<Record<FieldType, string>>): Vaul
         add(field, raw, raw, bounded(wordsPattern(raw.split(/[\s,]+/))));
         for (const part of raw.split(',').map((p) => p.trim()).filter((p) => p.length >= 6)) {
           add(field, raw, part, bounded(wordsPattern(part.split(/\s+/))));
+          // Spaces added or dropped inside a word ("Lake View Residency").
+          add(field, raw, `${part} (spacing)`, bounded([...part.replace(/\s+/g, '')].map(esc).join('\\s?')));
         }
         break;
       }

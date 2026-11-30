@@ -1,4 +1,4 @@
-import type { FieldType } from '@twain/core';
+import { vaultMatchers, type FieldType } from '@twain/core';
 import { QuotaError, TIMEOUTS, type Availability, type CallOptions, type ModelBackend } from './models';
 import type { PlanCacheStore } from './planCache';
 
@@ -57,6 +57,7 @@ export async function withQuotaRetry<T>(ctx: AiContext, fn: () => Promise<T>): P
 export function callOptions(ctx: AiContext): CallOptions {
   return {
     rawValues: ctx.rawValues(),
+    ...(ctx.vaultEntries ? { vaultMatchers: vaultMatchers(ctx.vaultEntries()).map((m) => m.re) } : {}),
     ...(ctx.onAttempt ? { onAttempt: ctx.onAttempt } : {}),
     ...(ctx.now ? { now: ctx.now } : {}),
   };

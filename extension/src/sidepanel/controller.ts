@@ -101,6 +101,8 @@ export interface CloudEntry {
   mode: string;
   source: InferenceSource;
   text: string;
+  /** False when the call ran on this laptop or never left it (offline, not set up). */
+  reached: boolean;
 }
 
 export interface LaptopEntry {
@@ -186,6 +188,8 @@ const FALLBACK_NOTES: Record<string, string> = {
   denied: copy.status.denied,
   invalid: copy.status.invalid,
 };
+
+const BUILT_IN_REQUESTS = new Set<string>(Object.values(copy.home.suggestions).flat());
 
 /** Every failure ends in a readable message. Internal errors never show raw stack text. */
 export function readableError(e: unknown): string {
@@ -294,7 +298,7 @@ export class TaskController {
       onAttempt: (a) => {
         if (!this.auditTask || !this.state) return;
         const entry = this.deps.audit.record(this.auditTask, { at: this.now(), job: a.job, mode: a.mode, source: a.source, ms: a.ms, ok: a.ok, payload: a.payload, ...(a.note ? { note: a.note } : {}) });
-        if (entry.cloudCapable) this.state.cloud.push({ job: a.job, mode: a.mode, source: a.source, text: a.payload });
+        if (entry.cloudCapable) this.state.cloud.push({ job: a.job, mode: a.mode, source: a.source, text: a.payload, reached: a.source === 'cloud' && !['OfflineError', 'NotConfiguredError'].includes(a.note ?? '') });
       },
     };
   }
@@ -445,6 +449,17 @@ export class TaskController {
     // Content-free form path: for forms the planner gets the request and typed fields only.
     // No tags, no labels, no essay topics, no page or document text.
     const formPath = taskType === 'fill_form';
+    // Strict mode: a request the user typed may name other people, so it is previewed before the
+    // planner sees it. The built-in suggestions are fixed text and need no preview.
+    let planAi = ai;
+    if (ai.reviewCloud && ai.availability.cloud && !BUILT_IN_REQUESTS.has(st.request)) {
+      const ok = await ai.reviewCloud({ job: 'plan', instruction: st.redactedRequest, content: '' });
+      if (ok) st.redactedRequest = ok.instruction;
+      else {
+        st.notes.push(copy.strict.planNotSent);
+        planAi = { ...ai, availability: { onDevice: 'unavailable', cloud: false } };
+      }
+    }
     const planned = await planTask(
       {
         request: st.redactedRequest,
@@ -454,7 +469,7 @@ export class TaskController {
         vaultTypes,
         ...(contentSource ? { contentSource } : {}),
       },
-      ai,
+      planAi,
     );
     st.plans = planned.plans;
     if (planned.fallback === 'quota') st.notes.push(planned.fromCache ? copy.status.quota : copy.status.quotaTemplate);
@@ -627,7 +642,8 @@ export class TaskController {
     map: PlaceholderMap,
     ai: AiContext,
   ): Promise<Record<string, Alternative>> {
-    const targets = fields.filter((f) => DOC_PREFERRED.includes(f.type));
+    // Preferred types, plus any field still empty (the planner does not know what the vault lacks).
+    const targets = fields.filter((f) => !isNeverFill(f.type) && f.type !== 'ESSAY' && f.type !== 'OTHER' && (DOC_PREFERRED.includes(f.type) || !fills.some((x) => x.fieldId === f.id)));
     if (!targets.length) return {};
     const hints: Record<string, string[]> = {};
     for (const f of targets) (hints[f.type] ??= []).push(descriptors.find((d) => d.id === f.id)?.label ?? '');
