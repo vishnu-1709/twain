@@ -67,7 +67,7 @@ dev harness (`vite build --mode live`), no Nano: one cloud planning call, CLOUD 
 - `preact` — small UI runtime for the side panel.
 - `firebase` — AI Logic, Auth, App Check, Firestore, Remote Config (live mode only).
 - `pdfjs-dist` — PDF text extraction in the panel (F3).
-- `@fontsource/inter`, `@fontsource/jetbrains-mono` — the design brief fonts, bundled so the panel
+- `@fontsource/geist`, `@fontsource/geist-mono`, `@fontsource/doto` (OFL) — the panel fonts in `ui-shots/` (they replaced Inter and JetBrains Mono), bundled so the panel
   makes no font requests to third parties (privacy) and works offline.
 - dev: `axe-core` — accessibility checks on every panel state in jsdom (M9).
 - dev: `@types/jsdom` — types for jsdom in tests.

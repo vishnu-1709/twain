@@ -13,6 +13,7 @@ export function Onboarding({
   demoUrl,
   onDone,
   iterations,
+  onDownload,
 }: {
   availability: Availability | null;
   mock: boolean;
@@ -21,6 +22,8 @@ export function Onboarding({
   demoUrl: string;
   onDone: (v: Vault, openDemo: boolean) => void;
   iterations?: number;
+  /** Present when Chrome can download the on-device model (needs a click). */
+  onDownload?: () => void;
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [vault, setVault] = useState<Vault | null>(null);
@@ -52,6 +55,11 @@ export function Onboarding({
           <button class="btn primary" onClick={() => setStep(2)} data-testid="onboarding-next">
             {copy.onboarding.next}
           </button>
+          {onDownload && state !== 'downloading' ? (
+            <button class="btn" onClick={onDownload} data-testid="download-model">
+              {copy.panel.download}
+            </button>
+          ) : null}
         </div>
       </main>
     );

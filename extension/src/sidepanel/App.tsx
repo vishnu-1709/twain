@@ -19,7 +19,9 @@ import { RADAR_DATA_KEY, RADAR_ENABLED_KEY, radarSummary, type RadarState, type 
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistedPlanCache } from './planCacheStore';
 import { StatusLine, statusFor } from './components/StatusLine';
-import { SealPill } from './components/flow';
+import { Header, needsSentence } from './components/panel';
+import { typeField } from '../core/fieldTyper';
+import { DiscoverResponseSchema } from '../shared/messages';
 import { TaskController, type PageBridge, type StrictSetting } from './controller';
 import { readPdfFile } from './pdf';
 import { AuditScreen } from './screens/AuditScreen';
@@ -31,8 +33,7 @@ import { TaskScreen, type SurfaceHint } from './screens/TaskScreen';
 import { UnlockScreen, VaultScreen } from './screens/VaultScreens';
 
 type Tab = 'task' | 'tasks' | 'vault' | 'compare' | 'audit' | 'settings';
-const PRIMARY_TABS: Tab[] = ['task', 'tasks', 'vault'];
-const SECONDARY_TABS: Tab[] = ['compare', 'audit', 'settings'];
+const TABS: Tab[] = ['task', 'tasks', 'vault', 'compare', 'audit', 'settings'];
 const TAB_LABEL: Record<Tab, string> = {
   task: copy.nav.home,
   tasks: copy.nav.tasks,
@@ -69,8 +70,19 @@ function lazyBridge(onTab: (t: TargetTab | null) => void): PageBridge {
 }
 
 function applyTheme(t: Theme): void {
-  if (t === 'system') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = t;
+  document.documentElement.dataset.theme = t;
+}
+
+/** "KYC update — Demo Bank" -> "KYC form". Shown on this laptop only. */
+function shortTitle(title: string, isForm: boolean): string {
+  const first = title.split(/\s+[—–|·-]\s+/)[0]!.trim();
+  const name = isForm && /\bkyc\b/i.test(first) ? 'KYC form' : first;
+  return name.length > 18 ? `${name.slice(0, 17).trim()}…` : name;
+}
+
+function leaksToday(tasks: AuditTask[]): number {
+  const start = new Date().setHours(0, 0, 0, 0);
+  return tasks.filter((t) => t.startedAt >= start).reduce((n, t) => n + (t.leakCount ?? 0), 0);
 }
 
 export function App() {
@@ -89,14 +101,15 @@ export function App() {
   const [vault, setVaultState] = useState<Vault | null>(null);
   const [tab, setTab] = useState<Tab>('task');
   const [surface, setSurface] = useState<SurfaceHint>('none');
+  const [form, setForm] = useState<{ fields: number; needs: string } | null>(null);
   const [needsAccess, setNeedsAccess] = useState<string | null>(null);
   const [targetTab, setTargetTab] = useState<TargetTab | null>(null);
   const [autoLock, setAutoLock] = useState(DEFAULT_AUTO_LOCK_MINUTES);
-  const [theme, setTheme] = useState<Theme>('system');
+  const [theme, setTheme] = useState<Theme>('dark');
   const [strict, setStrict] = useState<StrictSetting>('auto');
   const [details, setDetails] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const uiRef = useRef<{ theme: Theme; strict: StrictSetting; details: boolean }>({ theme: 'system', strict: 'auto', details: false });
+  const uiRef = useRef<{ theme: Theme; strict: StrictSetting; details: boolean }>({ theme: 'dark', strict: 'auto', details: false });
   const saveUi = (patch: Partial<{ theme: Theme; strict: StrictSetting; details: boolean }>) => {
     uiRef.current = { ...uiRef.current, ...patch };
     void chrome.storage.local.set({ ui: uiRef.current });
@@ -154,7 +167,7 @@ export function App() {
       if (savedTasks) setTasksState(savedTasks);
       const savedAudit = await vault.openBlob<AuditTask[]>('audit').catch(() => null);
       if (savedAudit) audit.restore(savedAudit);
-      setLeaks(audit.totalLeaks());
+      setLeaks(leaksToday(audit.all()));
       setAuditTasks(audit.all());
     })();
   }, [vault]);
@@ -167,7 +180,7 @@ export function App() {
   useEffect(
     () =>
       controller.subscribe((s) => {
-        setLeaks(audit.totalLeaks());
+        setLeaks(leaksToday(audit.all()));
         if (!s || ['filled', 'done', 'error', 'cancelled'].includes(s.phase)) {
           setAuditTasks(audit.all());
           void vaultRef.current?.sealBlob('audit', audit.all().slice(-200)).catch(() => undefined);
@@ -180,16 +193,26 @@ export function App() {
     const t = await resolveTargetTab().catch(() => null);
     setTargetTab(t);
     setNeedsAccess(null);
+    setForm(null);
     if (!t) return setSurface('none');
     if (isPdfUrl(t.url)) return setSurface('pdf');
     if (t.origin === 'https://mail.google.com' || /\/demo\/inbox\//.test(t.url)) return setSurface('email');
     try {
       const r = (await chrome.tabs.sendMessage(t.id, { type: 'twain/ping' })) as { surface?: string } | undefined;
       setSurface(r?.surface === 'form' ? 'form' : r?.surface === 'gmail' || r?.surface === 'demo-inbox' ? 'email' : 'page');
+      // Field count and needed types for the header and chip. Rules only, on this laptop, between tasks.
+      if (r?.surface === 'form' && !controller.state) {
+        const d = DiscoverResponseSchema.safeParse(await chrome.tabs.sendMessage(t.id, { type: 'twain/discoverFields' }));
+        if (d.success) {
+          const safe = d.data.fields.filter((f) => !f.suspicious);
+          const types = [...new Set(safe.map((f) => typeField({ label: f.label, name: f.name, inputType: f.inputType, autocomplete: f.autocomplete, placeholder: f.placeholder, tag: f.tag, ...(f.options ? { options: f.options } : {}) })))];
+          setForm({ fields: d.data.fields.length, needs: needsSentence(types) });
+        }
+      }
     } catch {
       setSurface('page');
     }
-  }, []);
+  }, [controller]);
 
   useEffect(() => {
     void initFirebase().then(setFb);
@@ -209,9 +232,9 @@ export function App() {
     chrome.storage.onChanged.addListener(onStorage);
     void chrome.storage.local.get(['ui', 'settings']).then((r) => {
       const ui = r.ui as { theme?: Theme; strict?: StrictSetting; details?: boolean } | undefined;
-      uiRef.current = { theme: ui?.theme ?? 'system', strict: ui?.strict ?? 'auto', details: Boolean(ui?.details) };
+      uiRef.current = { theme: ui?.theme ?? 'dark', strict: ui?.strict ?? 'auto', details: Boolean(ui?.details) };
       setDetails(uiRef.current.details);
-      const t = ui?.theme ?? 'system';
+      const t = ui?.theme ?? 'dark';
       strictRef.current = ui?.strict ?? 'auto';
       setStrict(strictRef.current);
       setTheme(t);
@@ -267,6 +290,12 @@ export function App() {
   }, []);
 
   const status = statusFor({ fb, availability, online, progress });
+  const canDownload = backend.name === 'firebase' && availability?.onDevice === 'downloadable';
+  const cloudName = MOCK_MODE || fb?.state === 'mock' ? copy.panel.cloudMock : availability?.cloud && online ? copy.panel.cloudGeminiName : copy.panel.cloudOff;
+  const footer = availability ? copy.panel.footer(availability.onDevice === 'available' ? copy.panel.redactionNano : copy.panel.redactionRules, cloudName) : '';
+  const context = targetTab ? (form ? copy.panel.contextFields(shortTitle(targetTab.title, true), form.fields) : shortTitle(targetTab.title, false)) : '';
+  // Shown on the home screen when it changes what Start can do; the footer already says rules or Nano.
+  const homeStatus = status.key === 'no-nano' || status.key === 'ready' || status.key === 'mock' || status.key === 'loading' ? null : status.text;
 
   let body;
   if (vaultExists === null) body = <main class="screen">{copy.common.loading}</main>;
@@ -276,6 +305,7 @@ export function App() {
         availability={availability}
         mock={MOCK_MODE}
         progress={progress}
+        {...(canDownload ? { onDownload: downloadModel } : {})}
         store={store}
         demoUrl={`${DEMO_ORIGIN}/demo/forms/kyc.html`}
         onDone={(v, openDemo) => {
@@ -346,6 +376,8 @@ export function App() {
           });
         }}
         onSelfTest={() => runSelfTest(backend)}
+        {...(canDownload ? { onDownload: downloadModel } : {})}
+        status={status.text}
         details={details}
         onDetails={(on) => {
           setDetails(on);
@@ -372,6 +404,16 @@ export function App() {
         totalLeaks={leaks}
         radar={radar}
         details={details}
+        menuOpen={moreOpen}
+        onMenu={() => setMoreOpen(!moreOpen)}
+        onSeeLog={() => {
+          controller.close();
+          setTab('audit');
+        }}
+        {...(context ? { context } : {})}
+        {...(form?.needs ? { formNeeds: copy.panel.needsList(form.needs) } : {})}
+        {...(footer ? { footer } : {})}
+        status={homeStatus}
         onToggleDetails={() => {
           setDetails(!details);
           saveUi({ details: !details });
@@ -405,40 +447,34 @@ export function App() {
       />
     );
 
+  const onTask = Boolean(vault) && tab === 'task';
   return (
     <div class="shell" data-testid="panel">
-      <header class="top">
-        <div class="top-left">
-          <span class="brand">{copy.app.name}</span>
-          <span class="site">{targetTab ? new URL(targetTab.url).host : copy.surfaces.none}</span>
-        </div>
-        <SealPill count={leaks} />
-      </header>
-      {status.tone !== 'ok' || details ? <StatusLine status={status} progress={progress} /> : null}
-      <div>
-        {vault ? (
-          <nav class="tabs" aria-label="Sections">
-            {PRIMARY_TABS.map((t) => (
-              <button aria-current={tab === t ? 'page' : undefined} key={t} onClick={() => { setTab(t); setMoreOpen(false); }} data-testid={`tab-${t}`}>
-                {TAB_LABEL[t]}
-              </button>
-            ))}
-            <button class="more" aria-expanded={moreOpen || SECONDARY_TABS.includes(tab)} onClick={() => setMoreOpen(!moreOpen)} data-testid="tab-more">
-              {copy.flow.more}
+      {!onTask ? (
+        <>
+          <Header right={vault ? TAB_LABEL[tab] : undefined} menuOpen={Boolean(vault)} {...(vault ? { onMenu: () => (setTab('task'), setMoreOpen(true)) } : {})} />
+          {status.tone !== 'ok' ? <StatusLine status={status} progress={progress} /> : null}
+        </>
+      ) : null}
+      {vault && (moreOpen || !onTask) ? (
+        <nav class="menu mono" aria-label="Sections">
+          {TABS.map((t) => (
+            <button
+              type="button"
+              aria-current={tab === t ? 'page' : undefined}
+              key={t}
+              onClick={() => {
+                setTab(t);
+                setMoreOpen(false);
+              }}
+              data-testid={`tab-${t}`}
+            >
+              {TAB_LABEL[t]}
             </button>
-          </nav>
-        ) : null}
-        {vault && (moreOpen || SECONDARY_TABS.includes(tab)) ? (
-          <nav class="tabs secondary" aria-label="More sections">
-            {SECONDARY_TABS.map((t) => (
-              <button aria-current={tab === t ? 'page' : undefined} key={t} onClick={() => setTab(t)} data-testid={`tab-${t}`}>
-                {TAB_LABEL[t]}
-              </button>
-            ))}
-          </nav>
-        ) : null}
-        <ErrorBoundary onReset={() => controller.close()}>{body}</ErrorBoundary>
-      </div>
+          ))}
+        </nav>
+      ) : null}
+      <ErrorBoundary onReset={() => controller.close()}>{body}</ErrorBoundary>
     </div>
   );
 }

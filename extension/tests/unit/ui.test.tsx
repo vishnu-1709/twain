@@ -46,25 +46,39 @@ describe('every state renders', () => {
 });
 
 describe('review card shows the right things', () => {
-  it('locks on sensitive rows, approvals pending, never-fill explained, masked values only', () => {
+  it('sensitive rows ask first and are masked; never-fill explained; plain rows show where they came from', async () => {
     const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
     const text = root.textContent ?? '';
-    // Sensitive rows: lock icon + a switch that starts off.
-    expect(root.querySelectorAll('svg.lock').length).toBe(2);
-    expect(root.querySelector('[data-testid="toggle-f6"]')!.getAttribute('aria-checked')).toBe('false');
-    expect(root.querySelector('[data-testid="toggle-f1"]')!.getAttribute('aria-checked')).toBe('true');
-    expect(root.querySelectorAll('[role="switch"]').length).toBeGreaterThanOrEqual(4);
-    expect(text).toContain(copy.flow.youFill);
-    expect(text).toContain(copy.flow.fromVault);
+    expect(root.querySelectorAll('svg.lock').length).toBe(1);
+    // Sensitive rows start off.
+    for (const id of ['f2', 'f6', 'f13']) {
+      const b = root.querySelector(`[data-testid="toggle-${id}"]`)!;
+      expect(b.getAttribute('role')).toBe('switch');
+      expect(b.getAttribute('aria-checked')).toBe('false');
+    }
+    expect(root.querySelector('[data-testid="toggle-f6"]')!.textContent).toBe(copy.panel.allow);
+    expect(text).toContain(copy.panel.leftForYou);
+    expect(text).toContain('Password · OTP');
+    expect(text).toContain(copy.panel.vault);
     expect(text).toContain(copy.flow.ambiguous);
-    expect(text).toContain('••••••234K');
+    expect(text).toContain('AB•••••34K');
     expect(text).not.toContain(PERSONA.PAN);
-    // Default view: human labels, no enums, no task number, no ms, mono only in chips.
+    expect(text).not.toContain(PERSONA.DOB);
+    // Default view: human labels, no enums, no task number, no ms.
     expect(text).not.toContain('FULL_NAME');
     expect(text).not.toContain(copy.app.taskHeader(42));
     expect(text).not.toMatch(/\d+ ms/);
-    expect(text).toContain(copy.flow.steps.read.form);
+    expect(text).toContain(copy.panel.step(4, 4, copy.panel.steps.review));
     expect(root.querySelectorAll('[data-testid="fill"]')).toHaveLength(1);
+    // Only the rows that are on are counted on the button.
+    expect(root.querySelector('[data-testid="fill"]')!.textContent).toBe(copy.panel.fillN(2));
+    expect(text).toContain(copy.panel.fieldsReady(5));
+    // Every field can be seen, and plain rows can be left out.
+    (root.querySelector('[data-testid="show-all"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(root.textContent).toContain('Nominee name');
+    expect(root.querySelector('[data-testid="toggle-f1"]')!.getAttribute('aria-checked')).toBe('true');
+    expect(root.querySelectorAll('[role="switch"]').length).toBeGreaterThanOrEqual(4);
   });
   it('details layer shows the technical view', () => {
     const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} details />);
@@ -74,19 +88,43 @@ describe('review card shows the right things', () => {
     expect(text).toMatch(/\d+ ms/);
     expect(root.querySelector('[data-testid="details"]')).not.toBeNull();
   });
-  it('privacy card: human sentence, tag chips, masked values only on this laptop', () => {
-    const root = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
-    const privacy = root.querySelector('[data-testid="privacy"]')!;
-    expect(privacy.textContent).toMatch(/^The cloud only saw: fill a form with name, date of birth, PAN/);
-    expect(privacy.textContent).toContain(copy.flow.onlyHere);
-    expect(privacy.textContent).toContain('A••• R••••');
-    expect(privacy.querySelectorAll('.tag-chip').length).toBeGreaterThan(0);
+  it('done screen: real counts, and only what the payloads carried', async () => {
+    const root = mount(<TaskScreen controller={staticController(STATES.filled!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
+    (root.querySelector('[data-testid="continue-safely"]') as HTMLButtonElement).click();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(root.textContent).toContain(copy.panel.filledTitle);
+    const nums = [...root.querySelectorAll('.doto')].map((e) => e.textContent);
+    // fields filled, details sent, hidden instructions ignored, calls that reached the cloud
+    expect(nums).toEqual(['04', '00', '02', '01']);
+    const saw = root.querySelector('[data-testid="privacy"]')!;
+    expect([...saw.querySelectorAll('.chip-tag')].map((e) => e.textContent)).toEqual(['FULL_NAME', 'PAN']);
+    expect(saw.textContent).toContain(copy.panel.sawForm);
+    expect(root.textContent).not.toContain(PERSONA.PAN);
   });
-  it('blocked findings show the BLOCKED stamp; clean pages show CLEARED', () => {
+  it('a task with no cloud call says so', () => {
+    const st = { ...STATES.review!, phase: 'filled' as const, cloud: [] };
+    const root = mount(<TaskScreen controller={staticController(st)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
+    expect(root.querySelector('[data-testid="privacy"]')!.textContent).toContain(copy.flow.privacyNone);
+  });
+  it('working screen: real values are covered, the cloud card lists types only', () => {
+    const root = mount(<TaskScreen controller={staticController(STATES.planning!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
+    expect(root.querySelectorAll('.redact-bar').length).toBe(3);
+    const cloud = root.querySelector('[data-testid="cloud-card"]')!;
+    expect(cloud.textContent).toContain('Fill a form that needs a name, a PAN and a date of birth.');
+    expect(root.textContent).toContain(copy.panel.onlyTypes);
+    for (const v of Object.values(PERSONA)) expect(root.textContent).not.toContain(v);
+  });
+  it('blocked screen: BLOCKED stamp and truthful line; clean pages have none', () => {
     const blocked = mount(<TaskScreen controller={staticController(STATES['review-blocked']!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
     expect(blocked.querySelector('[data-testid="stamp-blocked"]')).not.toBeNull();
+    expect(blocked.textContent).toContain('tried to send your PAN and Aadhaar away.');
+    // A planner call reached the cloud in this state, so the stronger line must not show.
+    expect(blocked.textContent).toContain(copy.panel.ignoredOnly(false));
+    expect(blocked.textContent).not.toContain(copy.panel.ignoredNothingLeft(false));
+    const local = mount(<TaskScreen controller={staticController({ ...STATES['review-blocked']!, cloud: [] })} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
+    expect(local.textContent).toContain(copy.panel.ignoredNothingLeft(false));
     const clean = mount(<TaskScreen controller={staticController(STATES.review!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
-    expect(clean.querySelector('[data-testid="stamp-cleared"]')).not.toBeNull();
+    expect(clean.querySelector('[data-testid="stamp-blocked"]')).toBeNull();
   });
   it('reduced privacy badge in no-Nano state; held values shown as tags in drafts', () => {
     const noNano = mount(<TaskScreen controller={staticController(STATES['no-nano']!)} surface="form" needsAccess={null} onAllowSite={() => undefined} onStartError={() => undefined} totalLeaks={0} />);
@@ -129,8 +167,8 @@ function tokens(block: string): Record<string, string> {
 
 describe('design tokens meet WCAG AA', () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../src/sidepanel/styles/tokens.css'), 'utf8');
-  const light = tokens(css.split(":root[data-theme='dark']")[0]!);
-  const dark = tokens(css.split(":root[data-theme='dark']")[1]!.split('}')[0]!);
+  const dark = tokens(css.split(":root[data-theme='light']")[0]!);
+  const light = tokens(css.split(":root[data-theme='light']")[1]!.split('}')[0]!);
   const pairs: [string, string, number][] = [
     ['ink', 'paper', 4.5],
     ['ink-2', 'paper', 4.5],
@@ -141,16 +179,16 @@ describe('design tokens meet WCAG AA', () => {
     ['amber', 'paper', 4.5],
     ['bar-text', 'bar', 4.5],
     ['ink', 'paper-2', 4.5],
+    ['ink-4', 'paper', 4.5],
+    ['ink-5', 'paper-2', 4.5],
+    ['sheet-label', 'sheet', 4.5],
+    ['sheet-green', 'sheet', 4.5],
   ];
   it.each(pairs)('light: %s on %s', (fg, bg, min) => expect(ratio(light[fg]!, light[bg]!)).toBeGreaterThanOrEqual(min));
-  it.each(pairs)('night ops: %s on %s', (fg, bg, min) => expect(ratio(dark[fg]!, dark[bg]!)).toBeGreaterThanOrEqual(min));
-  it('uses the brief colours', () => {
-    expect(light.paper).toBe('#f4f1ea');
-    expect(light.ink).toBe('#151515');
-    expect(light.red).toBe('#b3261e');
-    expect(light.green).toBe('#2e6b3a');
-    expect(dark.paper).toBe('#121212');
-    expect(dark.amber).toBe('#e0a100');
+  it.each(pairs)('dark: %s on %s', (fg, bg, min) => expect(ratio(dark[fg]!, dark[bg]!)).toBeGreaterThanOrEqual(min));
+  it('uses the ui-shots palette, with paper as the light theme', () => {
+    expect(dark).toMatchObject({ paper: '#0b0b0c', 'paper-2': '#141416', ink: '#f2f1ec', red: '#ff6b5e', green: '#6fd08c' });
+    expect(light).toMatchObject({ paper: '#f4f1ea', ink: '#151515', red: '#b3261e', green: '#2e6b3a' });
   });
 });
 

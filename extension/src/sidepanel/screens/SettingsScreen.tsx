@@ -16,6 +16,9 @@ export interface SettingsProps {
   onClearData: () => void;
   onExportAudit: () => void;
   onSelfTest: () => Promise<SelfTestRow[]>;
+  /** Present when Chrome can download the on-device model (needs a click). */
+  onDownload?: () => void;
+  status?: string;
   details: boolean;
   onDetails: (on: boolean) => void;
   radarEnabled: boolean;
@@ -111,6 +114,18 @@ export function SettingsScreen(p: SettingsProps) {
           </button>
         </div>
       </section>
+
+      {p.onDownload ? (
+        <section class="card">
+          <h3>{copy.panel.downloadTitle}</h3>
+          <p class="muted">{copy.panel.downloadHelp}</p>
+          <div class="btn-row">
+            <button class="btn" onClick={p.onDownload} data-testid="download-model">
+              {copy.panel.download}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       <section class="card">
         <h3>Self-test</h3>

@@ -1,23 +1,34 @@
-/* Design tokens: "declassified file". Paper + ink, red for attacks only, green for on-device/cleared only. */
+/* Design tokens, taken from ui-shots. Dark is the default; paper is the light theme.
+   Red for attacks only. Green for on-device / cleared only. */
 :root {
-  --paper: #f4f1ea;
-  --paper-2: #ebe6da;
-  --paper-3: #e1dac9;
-  --ink: #151515;
-  --ink-2: #3d3a35;
-  --ink-3: #5c574e; /* AA on paper for small text */
-  --rule: #c9c1ae;
-  --red: #b3261e;
-  --red-wash: #f3dcd9;
-  --green: #2e6b3a;
-  --green-wash: #dce9dd;
-  --amber: #8a5a00; /* only used for warnings on paper; AA */
-  --focus: #151515;
-  --bar: #151515;
-  --bar-text: #f4f1ea;
+  --paper: #0b0b0c;
+  --paper-2: #141416;
+  --paper-3: #2c2c2f;
+  --ink: #f2f1ec;
+  --ink-2: #d9d7d0;
+  --ink-3: #a3a29d;
+  --ink-4: #7a7975;
+  --ink-5: #83827d; /* quiet text on cards, AA */
+  --rule: #222224;
+  --line: #2c2c2f;
+  --line-2: #3a3a3e;
+  --step: #9b9a97;
+  --red: #ff6b5e;
+  --red-wash: #2a1513;
+  --green: #6fd08c;
+  --green-wash: #13221a;
+  --amber: #e0a100;
+  --focus: #f2f1ec;
+  --bar: #f2f1ec;
+  --bar-text: #0b0b0c;
+  --sheet: #f2f1ec; /* the "this laptop" card */
+  --sheet-ink: #0b0b0c;
+  --sheet-label: #5c5b57;
+  --sheet-green: #1e6b3c;
 
-  --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-ui: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-dot: 'Doto', 'Geist Mono', ui-monospace, monospace;
 
   --s1: 4px;
   --s2: 8px;
@@ -25,55 +36,74 @@
   --s4: 16px;
   --s5: 24px;
   --s6: 32px;
-  --radius: 2px;
-  --fs-xs: 11px;
-  --fs-sm: 12px;
-  --fs-md: 14px;
+  --gutter: 20px;
+  --radius: 12px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
   --fs-lg: 16px;
   --fs-xl: 20px;
-  --dur: 360ms;
+  --dur: 180ms;
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  color-scheme: light;
-}
-
-/* Night ops */
-:root[data-theme='dark'] {
-  --paper: #121212;
-  --paper-2: #1b1b1b;
-  --paper-3: #262626;
-  --ink: #ece6d6;
-  --ink-2: #c8c1b0;
-  --ink-3: #a39c8b;
-  --rule: #3a3a3a;
-  --red: #ff6b5e;
-  --red-wash: #3a1714;
-  --green: #6fbf7e;
-  --green-wash: #15291a;
-  --amber: #e0a100;
-  --focus: #e0a100;
-  --bar: #e0a100;
-  --bar-text: #121212;
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --paper: #121212;
-    --paper-2: #1b1b1b;
-    --paper-3: #262626;
-    --ink: #ece6d6;
-    --ink-2: #c8c1b0;
-    --ink-3: #a39c8b;
-    --rule: #3a3a3a;
-    --red: #ff6b5e;
-    --red-wash: #3a1714;
-    --green: #6fbf7e;
-    --green-wash: #15291a;
-    --amber: #e0a100;
-    --focus: #e0a100;
-    --bar: #e0a100;
-    --bar-text: #121212;
-    color-scheme: dark;
+/* Paper */
+:root[data-theme='light'] {
+  --paper: #f4f1ea;
+  --paper-2: #ebe6da;
+  --paper-3: #d8d0bd;
+  --ink: #151515;
+  --ink-2: #3d3a35;
+  --ink-3: #5c574e;
+  --ink-4: #5f5a51;
+  --ink-5: #5c574e;
+  --rule: #d8d0bd;
+  --line: #c9c1ae;
+  --line-2: #a89f8a;
+  --step: #7a7468;
+  --red: #b3261e;
+  --red-wash: #f3dcd9;
+  --green: #2e6b3a;
+  --green-wash: #dce9dd;
+  --amber: #8a5a00;
+  --focus: #151515;
+  --bar: #151515;
+  --bar-text: #f4f1ea;
+  --sheet: #ffffff;
+  --sheet-ink: #151515;
+  --sheet-label: #5c574e;
+  --sheet-green: #2e6b3a;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root[data-theme='system'] {
+    --paper: #f4f1ea;
+    --paper-2: #ebe6da;
+    --paper-3: #d8d0bd;
+    --ink: #151515;
+    --ink-2: #3d3a35;
+    --ink-3: #5c574e;
+    --ink-4: #5f5a51;
+    --ink-5: #5c574e;
+    --rule: #d8d0bd;
+    --line: #c9c1ae;
+    --line-2: #a89f8a;
+    --step: #7a7468;
+    --red: #b3261e;
+    --red-wash: #f3dcd9;
+    --green: #2e6b3a;
+    --green-wash: #dce9dd;
+    --amber: #8a5a00;
+    --focus: #151515;
+    --bar: #151515;
+    --bar-text: #f4f1ea;
+    --sheet: #ffffff;
+    --sheet-ink: #151515;
+    --sheet-label: #5c574e;
+    --sheet-green: #2e6b3a;
+    color-scheme: light;
   }
 }
 

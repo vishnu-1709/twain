@@ -362,6 +362,21 @@ need the human first:
 - README / THREAT_MODEL: "Guaranteed" replaced by what each layer does and what gets through.
   EVAL labelled as mock-model results; the simulated naive agent is not presented as independent.
 
+## Side panel redesign to ui-shots (done, 2026-11-30)
+- Home, working, blocked, your check and done screens rebuilt to the five screenshots. Geist, Geist
+  Mono and Doto bundled. Dark is the default; the paper theme stays in Settings. Controller logic
+  unchanged except a masked field preview for the working screen. CLAUDE.md's design brief still
+  describes the older paper look.
+- Where the shots and the real data differ, the panel shows the real data: forms send field types, not
+  tags, so the chips read FULL_NAME, PAN and the labels say "field types"; "Nothing left this laptop"
+  shows only when no cloud call ran; counts come from the task. The REDUCED PRIVACY and STRICT badges
+  stay. The twain mark opens the menu (Task, Tasks, Vault, Compare, Log, Settings).
+- "Download on-device model" button in setup and Settings when Chrome reports it as downloadable
+  (untested: no Nano here).
+- Checked in the dev harness at 400 and 360 px with real Gemini: KYC fill, one call, 15 fields,
+  password, OTP, essay and declaration untouched, not submitted; blocked screen; strict preview.
+  The Playwright specs were not updated or run.
+
 ## TODO(setup) — needs the human
 - On a machine with Nano: run Settings → Run self-test and the on-device paths listed in NOTES.
 - Remote Config fetch in `firebase/remoteConfig.ts` (unverified).

@@ -62,14 +62,16 @@ frame.addEventListener('load', () => (contentState.discovery = null));
 
 // Import the panel only after the shim exists.
 void (async () => {
-  await import('@fontsource/inter/latin-400.css');
-  await import('@fontsource/inter/latin-600.css');
-  await import('@fontsource/inter/latin-700.css');
-  await import('@fontsource/jetbrains-mono/latin-400.css');
+  await import('@fontsource/geist/latin-400.css');
+  await import('@fontsource/geist/latin-500.css');
+  await import('@fontsource/geist/latin-600.css');
+  await import('@fontsource/geist-mono/latin-400.css');
+  await import('@fontsource/geist-mono/latin-500.css');
+  await import('@fontsource/doto/latin-900.css');
   await import('./styles/tokens.css');
   await import('./styles/base.css');
   await import('./styles/app.css');
-  await import('./styles/flow.css');
+  await import('./styles/panel.css');
   const { render } = await import('preact');
   const { App } = await import('./App');
   const { h } = await import('preact');

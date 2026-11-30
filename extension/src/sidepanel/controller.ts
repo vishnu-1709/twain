@@ -144,6 +144,8 @@ export interface TaskState {
   plans?: Plan[];
   /** Strict mode is on for this task: every call carrying page/email/document text is previewed. */
   strict?: boolean;
+  /** Forms: typed fields with masked vault values, for the working screen. Never sent. */
+  fieldPreview?: { label: string; type: FieldType; value: string }[];
   /** A cloud call waiting for the user's approval (strict mode). */
   pendingCloud?: PendingCloud;
 }
@@ -433,6 +435,7 @@ export class TaskController {
       const safe = descriptors.filter((d) => !d.suspicious);
       const typed = await typeFields(safe, map, { origin: targetOrigin }, ai);
       fields = typed.fields;
+      st.fieldPreview = this.previewFields(fields);
       this.step('read', { source: typed.source });
     }
     this.step('read', { status: 'done', ms: this.now() - t0 });
@@ -578,6 +581,19 @@ export class TaskController {
     this.step('review', { status: 'active' });
     this.refreshLaptop();
     if (this.auditTask) this.auditTask.blocked = st.blocked.map((b) => ({ kind: b.kind, snippet: b.snippet }));
+  }
+
+  private previewFields(fields: TypedField[]): { label: string; type: FieldType; value: string }[] {
+    const v = this.deps.vault();
+    const seen = new Set<FieldType>();
+    const out: { label: string; type: FieldType; value: string }[] = [];
+    for (const f of fields) {
+      if (isNeverFill(f.type) || seen.has(f.type)) continue;
+      seen.add(f.type);
+      const raw = v && !v.isLocked ? v.get(f.type) : undefined;
+      out.push({ label: copy.panel.fieldLabels[f.type] ?? f.type, type: f.type, value: raw ? maskValue(raw, sensitivityOfField(f.type)) : '' });
+    }
+    return out;
   }
 
   private async readContent(surface: SurfaceKind): Promise<{ source: ContentSource; raw: string; origin: string; title: string }> {

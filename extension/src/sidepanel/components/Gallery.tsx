@@ -58,7 +58,7 @@ export function Gallery() {
         ))}
       </Frame>
       <Frame name="home-empty">
-        <TaskScreen controller={staticController(null)} surface="form" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} />
+        <TaskScreen controller={staticController(null)} surface="form" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} context={copy.panel.contextFields('KYC form', 18)} formNeeds={copy.panel.needsList('a name, a PAN and an email')} footer={copy.panel.footer(copy.panel.redactionRules, copy.panel.cloudGeminiName)} />
       </Frame>
       <Frame name="home-radar">
         <TaskScreen controller={staticController(null)} surface="page" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} radar={MOCK_RADAR} />
@@ -71,7 +71,7 @@ export function Gallery() {
       </Frame>
       {Object.entries(STATES).map(([name, st]) => (
         <Frame name={name} key={name}>
-          <TaskScreen controller={staticController(st)} surface="form" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} onChain={noop} onOpenLink={noop} />
+          <TaskScreen controller={staticController(st)} surface="form" needsAccess={null} onAllowSite={noop} onStartError={noop} totalLeaks={0} onChain={noop} onOpenLink={noop} onSeeLog={noop} onToggleDetails={noop} />
         </Frame>
       ))}
       <Frame name="tasks">
