@@ -24,6 +24,6 @@
     "e2e": "npm run build:mock && npm run e2e -w extension",
     "eval": "npm run eval -w eval",
     "site:dev": "node scripts/serve.mjs site 4173",
-    "deploy": "cd firebase && firebase deploy --only hosting,firestore:rules"
+    "deploy": "firebase deploy --only hosting"
   }
 }

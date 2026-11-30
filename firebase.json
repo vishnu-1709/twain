@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "public": "../site",
+    "public": "site",
     "ignore": ["package.json", "**/.*", "**/node_modules/**"],
     "cleanUrls": false,
     "headers": [
@@ -14,10 +14,10 @@
     ]
   },
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "firebase/firestore.rules"
   },
   "remoteconfig": {
-    "template": "remoteconfig.template.json"
+    "template": "firebase/remoteconfig.template.json"
   },
   "emulators": {
     "firestore": { "port": 8080 },
