@@ -183,6 +183,8 @@ const FALLBACK_NOTES: Record<string, string> = {
   offline: copy.status.offline,
   quota: copy.status.quotaTemplate,
   timeout: copy.status.timeout,
+  denied: copy.status.denied,
+  invalid: copy.status.invalid,
 };
 
 /** Every failure ends in a readable message. Internal errors never show raw stack text. */
@@ -495,6 +497,8 @@ export class TaskController {
       draft: async (req) => {
         // Form essays are written from the question and vault tags only, never page/document text.
         const r = taskType === 'fill_form' ? await draftText({ ...req, content: '' }, ai, { localOnly: true }) : await draftText(req, ai);
+        // Without an on-device model a form essay would be filler. Leave it for the user instead.
+        if (taskType === 'fill_form' && r.source === 'rules') return { text: '', source: r.source };
         draftSource = r.source;
         if (r.fallback === 'declined') st.notes.push(copy.strict.notSent);
         else if (r.fallback && FALLBACK_NOTES[r.fallback]) st.notes.push(FALLBACK_NOTES[r.fallback]!);
@@ -546,6 +550,7 @@ export class TaskController {
     // ---- Review
     // A planning group with nothing to fill asks a question; ignore it when other groups filled fields.
     if (!(taskType === 'fill_form' && fills.length > 0)) st.notes.push(...questions);
+    for (let i = fills.length - 1; i >= 0; i--) if (fills[i]!.kind === 'draft' && !fills[i]!.value.trim()) fills.splice(i, 1);
     let alternatives: Record<string, Alternative> = {};
     if (taskType === 'fill_form' && content) alternatives = await this.preferDocument(descriptors, fields, fills, content, map, ai);
     if (taskType === 'fill_form') st.review = buildReview(descriptors, fields, fills, alternatives);

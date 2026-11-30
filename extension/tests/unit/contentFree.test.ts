@@ -46,6 +46,7 @@ describe.each<[string, FakeOptions]>([
     expect(input.request).toBe('Fill this form from my vault');
     expect(input.tags).toEqual([]);
     for (const f of input.fields) expect(Object.keys(f).sort()).toEqual(['id', 'required', 'type']);
+    expect(plan.prompt).not.toMatch(/PASSWORD|OTP|CARD_NUMBER|CVV/);
     // No label text from the page in any cloud-capable call.
     const labels = [...dom.window.document.querySelectorAll('label')].map((l) => l.textContent!.trim().split('\n')[0]!.trim());
     for (const p of cloudPayloads(backend)) for (const l of labels.filter((x) => x.length > 12)) expect(p).not.toContain(l);

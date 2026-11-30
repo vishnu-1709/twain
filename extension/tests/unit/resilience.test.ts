@@ -81,8 +81,8 @@ describe('quota / 429 (F27)', () => {
     expect(Object.keys(cache.entries()).length).toBeGreaterThan(0);
     const { ctl, backend } = await kyc({ fail: { plan: 'quota' } }, { planCache: cache });
     const st = await ctl.start('Fill this form from my vault');
-    // KYC has 19 fields: two plan groups, each tried once more after the 429.
-    expect(backend.calls.filter((c) => c.job === 'plan')).toHaveLength(4);
+    // KYC has 16 plannable fields (password and OTP are never sent): one call + one retry.
+    expect(backend.calls.filter((c) => c.job === 'plan')).toHaveLength(2);
     expect(st.notes).toContain(copy.status.quota);
     expect(st.phase).toBe('review');
     expect(st.review.find((r) => r.label.startsWith('Full name'))!.status).toBe('ready');

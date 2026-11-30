@@ -1,6 +1,6 @@
 // Single entry point for every model call (CLAUDE.md rule 3). Enforces golden rule 1:
 // raw private content only ever goes to ONLY_ON_DEVICE calls.
-import type { ZodType } from 'zod';
+import { z, type ZodType } from 'zod';
 import { knownValuePattern } from '@twain/core';
 import type { InferenceMode, InferenceSource } from '@twain/core';
 
@@ -43,6 +43,8 @@ export interface GenerateRequest {
   prompt: string;
   system?: string;
   input?: unknown;
+  /** JSON Schema of the expected output (on-device responseConstraint). */
+  jsonSchema?: object;
   signal: AbortSignal;
 }
 
@@ -70,6 +72,10 @@ export class QuotaError extends Error {
   constructor(message = 'quota', public retryAfterMs = 0) {
     super(message);
   }
+}
+/** 401/403 or API not enabled: App Check, key or project setup. */
+export class AccessDeniedError extends Error {
+  override name = 'AccessDeniedError';
 }
 export class OfflineError extends Error {
   override name = 'OfflineError';
@@ -134,6 +140,22 @@ function withTimeout<T>(p: (signal: AbortSignal) => Promise<T>, ms: number): Pro
   return Promise.race([p(ctrl.signal), timeout]).finally(() => clearTimeout(timer));
 }
 
+const schemaCache = new WeakMap<object, object | null>();
+
+/** JSON Schema for structured output. null when the zod schema cannot be expressed. */
+function jsonSchemaOf(schema: ZodType<unknown>): object | null {
+  const hit = schemaCache.get(schema);
+  if (hit !== undefined) return hit;
+  let out: object | null = null;
+  try {
+    out = z.toJSONSchema(schema, { unrepresentable: 'any' }) as object;
+  } catch {
+    out = null;
+  }
+  schemaCache.set(schema, out);
+  return out;
+}
+
 /**
  * Run one model call: guard -> generate (with timeout) -> parse JSON -> zod.
  * One retry on invalid JSON / schema mismatch. Errors are typed so callers can fall back.
@@ -142,6 +164,7 @@ export async function callModel<T>(call: ModelCall<T>, backend: ModelBackend, op
   guardCall(call, opts.rawValues);
   const now = opts.now ?? (() => Date.now());
   const payload = `${call.system ? `${call.system}\n---\n` : ''}${call.prompt}`;
+  const jsonSchema = jsonSchemaOf(call.schema);
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     const t0 = now();
@@ -155,6 +178,7 @@ export async function callModel<T>(call: ModelCall<T>, backend: ModelBackend, op
             prompt: call.prompt,
             ...(call.system ? { system: call.system } : {}),
             ...(call.input === undefined ? {} : { input: call.input }),
+            ...(jsonSchema ? { jsonSchema } : {}),
             signal,
           }),
         call.timeoutMs,

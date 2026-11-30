@@ -130,6 +130,15 @@ export function App() {
     [backend, audit],
   );
 
+  /** Download Gemini Nano (must run from a click on the live backend). */
+  const downloadModel = () => {
+    backend
+      .warmUp?.((p) => setProgress(p < 1 ? p : null))
+      .then(() => backend.availability().then(setAvailability))
+      .catch(() => undefined)
+      .finally(() => setProgress(null));
+  };
+
   const lock = useCallback(() => {
     vaultRef.current?.lock();
     setVault(null);
@@ -214,10 +223,8 @@ export function App() {
       }
     });
     // Warm up the on-device model on panel open; show download progress.
-    backend
-      .warmUp?.((p) => setProgress(p < 1 ? p : null))
-      .then(() => backend.availability().then(setAvailability))
-      .catch(() => undefined);
+    // Chrome needs a click before a real model download; the mock backend simulates it on open.
+    if (backend.name === 'fake') downloadModel();
     const onNet = () => {
       setOnline(navigator.onLine);
       void backend.availability().then(setAvailability);

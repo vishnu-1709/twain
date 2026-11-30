@@ -71,7 +71,7 @@ export function canUseAny(ctx: AiContext): boolean {
 }
 
 /** Short reason for a fallback, for the UI and audit. */
-export type FallbackReason = 'offline' | 'quota' | 'timeout' | 'invalid' | 'unavailable' | 'not_configured' | 'policy' | 'declined';
+export type FallbackReason = 'offline' | 'quota' | 'timeout' | 'invalid' | 'unavailable' | 'not_configured' | 'policy' | 'declined' | 'denied';
 
 export function reasonOf(e: unknown): FallbackReason {
   const n = e instanceof Error ? e.name : '';
@@ -86,6 +86,8 @@ export function reasonOf(e: unknown): FallbackReason {
       return 'invalid';
     case 'NotConfiguredError':
       return 'not_configured';
+    case 'AccessDeniedError':
+      return 'denied';
     default:
       return 'unavailable';
   }

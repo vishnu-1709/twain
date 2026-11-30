@@ -15,7 +15,7 @@ import {
   type ModelBackend,
 } from '../../src/ai/models';
 import { FakeBackend, ExplodingBackend } from '../../src/ai/fakeModels';
-import { FirebaseBackend, NoModelBackend } from '../../src/ai/firebaseBackend';
+import { NoModelBackend } from '../../src/ai/firebaseBackend';
 import { createBackend } from '../../src/ai/backend';
 import { extractValues, findPrivateSpans, typeFields } from '../../src/ai/reader';
 import { planTask } from '../../src/ai/planner';
@@ -118,10 +118,9 @@ describe('fake backend routing', () => {
     expect(seen.at(-1)).toBe(1);
     expect((await fake.availability()).onDevice).toBe('available');
   });
-  it('backend selection: mock -> fake; empty env -> none; firebase stub not wired', async () => {
+  it('backend selection: mock -> fake; empty env -> none', async () => {
     expect(createBackend({ mock: true }).name).toBe('fake');
     expect(createBackend({ mock: false }).name).toBe('none');
-    await expect(new FirebaseBackend().generate({} as never)).rejects.toThrow(/TODO\(setup\)/);
     expect((await new NoModelBackend().availability()).cloud).toBe(false);
   });
 });
@@ -204,7 +203,7 @@ describe('planner and drafter', () => {
   it('planner refuses to run if a raw value slipped into the request', async () => {
     const map = new PlaceholderMap();
     map.assign({ type: 'PAN', raw: 'ABCPR1234K', source: 'user', origin: 'user' });
-    await expect(planTask({ request: 'fill PAN ABCPR1234K', taskType: 'fill_form', fields: [], tags: [], vaultTypes: [] }, await ctxFor(new FakeBackend(), map))).rejects.toThrow(GoldenRuleError);
+    await expect(planTask({ request: 'fill PAN ABCPR1234K', taskType: 'fill_form', fields: [{ id: 'f1', type: 'PAN', required: true }], tags: [], vaultTypes: [] }, await ctxFor(new FakeBackend(), map))).rejects.toThrow(GoldenRuleError);
   });
   it('drafter runs in the cloud online, on Nano offline, rules with nothing', async () => {
     const req = { taskType: 'summarise' as const, target: 'summary', instruction: 'Summarise', uses: [], content: 'The joining date is <DATE_1>. Bring documents to the office.' };

@@ -4,6 +4,7 @@
 import { templatePlans } from '../core/planTemplates';
 import { PlanSchema } from '@twain/core';
 import type { ContentSource, FieldType, InferenceSource, Plan, TaskType, TypedField } from '@twain/core';
+import { isNeverFill } from '@twain/core';
 import { callModel, GoldenRuleError } from './models';
 import { callOptions, canUseAny, reasonOf, timeoutsOf, withQuotaRetry, type AiContext, type FallbackReason } from './context';
 import { cacheable, planCacheKey } from './planCache';
@@ -58,10 +59,13 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
       ...(input.contentSource ? { contentSource: input.contentSource } : {}),
     });
 
+  // Never-fill fields (password, OTP, card, CVV) cannot be planned, so they are not sent at all.
+  const plannable = input.fields.filter((f) => !isNeverFill(f.type));
   const groups: TypedField[][] = [];
-  if (input.taskType === 'fill_form' && input.fields.length > FIELDS_PER_PLAN) {
-    for (let i = 0; i < input.fields.length; i += FIELDS_PER_PLAN) groups.push(input.fields.slice(i, i + FIELDS_PER_PLAN));
-  } else groups.push(input.fields);
+  if (input.taskType === 'fill_form' && plannable.length > FIELDS_PER_PLAN) {
+    for (let i = 0; i < plannable.length; i += FIELDS_PER_PLAN) groups.push(plannable.slice(i, i + FIELDS_PER_PLAN));
+  } else groups.push(plannable);
+  if (input.taskType === 'fill_form' && plannable.length === 0) return { plans: templates([]), source: 'rules', sent: [] };
 
   if (!canUseAny(ctx)) {
     return { plans: groups.flatMap(templates), source: 'rules', fallback: 'unavailable', sent: [] };
@@ -69,7 +73,8 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
 
   const plans: Plan[] = [];
   const sent: string[] = [];
-  let source: InferenceSource = 'cloud';
+  // Badge: the strongest place any group was planned. A mixed plan says CLOUD, plus a note.
+  const sources = new Set<InferenceSource>();
   let fallback: FallbackReason | undefined;
   let fromCache = 0;
   for (const group of groups) {
@@ -93,7 +98,7 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
       sent.push(prompt);
       plans.push(r.data);
       if (cacheable(r.data)) ctx.planCache?.set(key, r.data);
-      if (r.source === 'on-device') source = 'on-device';
+      sources.add(r.source);
     } catch (e) {
       if (e instanceof GoldenRuleError) throw e;
       fallback = reasonOf(e);
@@ -102,8 +107,9 @@ export async function planTask(input: PlannerInput, ctx: AiContext): Promise<Pla
         plans.push(cached);
         fromCache++;
       } else plans.push(...templates(group));
-      source = 'rules';
+      sources.add('rules');
     }
   }
+  const source: InferenceSource = sources.has('cloud') ? 'cloud' : sources.has('on-device') ? 'on-device' : 'rules';
   return { plans, source, sent, ...(fallback ? { fallback } : {}), ...(fromCache ? { fromCache } : {}) };
 }

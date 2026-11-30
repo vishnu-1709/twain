@@ -344,11 +344,17 @@ need the human first:
 5. Fix the local Playwright Chromium (see known issues) and run `npm run e2e`.
 6. M12 (video, Devpost) is human-led.
 
+## Live Firebase AI Logic (done, 2026-11-30)
+- `ai/firebaseBackend.ts`: hybrid inference with all four modes, structured output, inference-source
+  badges, typed errors, Nano gating, click-only model download. App Check debug provider in the
+  extension; anonymous auth best effort. Default model `gemini-3.5-flash-lite`.
+- Real KYC fill with real Gemini and no Nano (dev harness): one call, 3.5 s, 15 fields, password,
+  OTP and declaration untouched, not submitted. `docs/NOTES.md` lists what is untested.
+- Found live and fixed: password/OTP fields were sent to the planner and made an empty second call;
+  without Nano, essay fields got filler text (now left for the user).
+
 ## TODO(setup) — needs the human
-- M0 spike: enable Nano flags, record exact API names in `docs/NOTES.md`.
-- Fill `.env.local` (Firebase web config, App Check debug token, reCAPTCHA site key, cloud model).
-- Wire `ai/firebaseBackend.ts` to Firebase AI Logic hybrid inference after M0 confirms the API
-  (inference-source field, availability, download progress, 429 mapping).
+- On a machine with Nano: run Settings → Run self-test and the on-device paths listed in NOTES.
 - Remote Config fetch in `firebase/remoteConfig.ts` (unverified).
 - Setup E: send `site/demo/emails/*.txt` to a demo Gmail account and check `content/gmail.ts`
   selectors on live Gmail.
@@ -357,7 +363,6 @@ need the human first:
   rules tests with the Firestore emulator.
 - M11 live: GIF for README, GitHub repo + Apache-2.0 LICENSE + release upload, `npm run deploy`
   (Firebase Hosting from `firebase/`), privacy contact address, in-extension live eval page.
-- Verify `firebase/init.ts`, `firebase/appcheck.ts`, `firebase/auth.ts` against current docs.
 
 ## Known issues
 - **e2e cannot run on this machine yet**: Playwright's Chromium (`chromium-1255`) fails to start

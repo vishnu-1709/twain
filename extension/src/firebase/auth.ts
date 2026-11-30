@@ -8,6 +8,5 @@ export async function signInAnon(app: FirebaseApp): Promise<string> {
   const { getAuth, signInAnonymously } = await import('firebase/auth/web-extension');
   const auth = getAuth(app);
   const cred = await signInAnonymously(auth);
-  console.info('[twain] anonymous uid', cred.user.uid);
   return cred.user.uid;
 }

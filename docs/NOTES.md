@@ -1,24 +1,49 @@
 # API notes (filled during M0+)
 
-M0 (live feasibility spike) has not run yet: no Firebase keys and no Gemini Nano on this
-machine. Everything below marked **unverified** must be checked against current docs in M0 /
-live M3 before real model calls are wired. Do not treat unverified names as facts.
+## Firebase AI Logic hybrid inference (verified 2026-11-30)
+Sources: installed types and source of `firebase@13.4.0` (`@firebase/ai` 3.1.0), and the docs pages
+ai-logic/hybrid/web (get-started, configuration-options, generate-structured-output), ai-logic/models,
+app-check/web (debug-provider, custom-provider), auth/web/chrome-extension.
 
-## Firebase AI Logic hybrid inference — unverified, TODO(setup)
-- Package entry point present in `firebase@13.4.0`: `firebase/ai` (checked in node_modules).
-- Expected shape (to verify in M0): `getAI(app, { backend })`, `getGenerativeModel(ai, { mode })`
-  with `InferenceMode.ONLY_ON_DEVICE | PREFER_ON_DEVICE | PREFER_IN_CLOUD | ONLY_IN_CLOUD`.
-- Inference-source field on responses: unknown until M0. `ai/models.ts` records our own
-  `source` from the backend adapter; the live adapter must map the SDK field to it.
-- Structured output on-device: unknown until M0. Our Reader always parses with zod and retries once.
-- Live adapter is a stub: `extension/src/ai/firebaseBackend.ts` (throws `NotConfiguredError`).
+- `getAI(app, { backend: new GoogleAIBackend() })`, `getGenerativeModel(ai, { mode, inCloudParams,
+  onDeviceParams })`, `model.generateContent(prompt, { signal })`, `result.response.text()`.
+- `InferenceMode`: PREFER_ON_DEVICE, ONLY_ON_DEVICE, PREFER_IN_CLOUD, ONLY_IN_CLOUD.
+- `response.inferenceSource`: real values are `on_device` / `in_cloud` (docs page prints them upper
+  case). We compare with the SDK constants; anything else is shown as CLOUD.
+- Cloud: `inCloudParams: { model, systemInstruction, generationConfig: { responseMimeType, temperature } }`.
+- Device: `onDeviceParams: { createOptions: { expectedInputs, expectedOutputs, initialPrompts },
+  promptOptions: { responseConstraint: JSON schema } }`. Single turn, text, 9216 tokens.
+- Fallback in the SDK: PREFER_IN_CLOUD falls back to the device on fetch-error, error and
+  api-not-enabled, only if Nano is available.
+- **Danger found in SDK source** (`callCloudOrDevice`): with no Chrome adapter (no `LanguageModel`
+  global) every mode goes to the cloud, ONLY_ON_DEVICE included. With a model still downloading,
+  ONLY_ON_DEVICE waits. `firebaseBackend.ts` therefore checks `LanguageModel.availability()` and the
+  adapter itself and refuses before the SDK sees the prompt.
+- Download: `model.initializeDeviceModel(cb)` needs a user gesture, so it runs from a click only.
+- Models: `gemini-3.5-flash-lite` (our default, also the SDK default) answered in 2 to 4 s.
+  `gemini-3.8-flash` returned 500 "high demand" on 2026-11-30. Override with `VITE_CLOUD_MODEL`.
+- Errors: `AIError.code` + `customErrorData.status`. 429 and 5xx → QuotaError (one retry), 401/403/
+  api-not-enabled → AccessDeniedError, "Failed to fetch" → OfflineError.
 
-## Firebase core (used only when `.env.local` has keys)
-- Auth in MV3 extensions uses `firebase/auth/web-extension` (entry point present in 13.4.0).
-- App Check in the extension: debug token via `self.FIREBASE_APPCHECK_DEBUG_TOKEN` before
-  `initializeAppCheck`. Hosted site: reCAPTCHA v3. Unverified, TODO(setup).
-- All Firebase modules are imported lazily from `firebase/init.ts`; with an empty `.env.local`
-  nothing Firebase is loaded and the panel shows "Cloud not set up. Working on this laptop only."
+## App Check and auth in the extension
+- Debug provider: `FIREBASE_APPCHECK_DEBUG_TOKEN` set before `initializeAppCheck`. reCAPTCHA loads
+  remote script, which MV3 blocks; in debug mode the SDK never calls the provider, so we pass a
+  `CustomProvider` that refuses (checked in SDK source).
+- The debug token is compiled into any build made with it. A published zip exposes it: revoke it
+  after judging (App Check → Manage debug tokens).
+- AI Logic needs no sign-in. Anonymous auth (`firebase/auth/web-extension`) is best effort.
+
+## Live test status
+Tested live (2026-11-30): App Check debug exchange and cloud calls from Node
+(`node scripts/live-probe.mjs`); the real panel with real Gemini filling the KYC demo page in the
+dev harness (`vite build --mode live`), no Nano: one cloud planning call, CLOUD badge, fill correct.
+
+**Not tested live:**
+- Anything inside the installed extension in Chrome (CSP, App Check storage, side panel, messaging).
+- Every on-device path on a machine with Nano: spans, extraction, field typing, essays,
+  PREFER_* fallback to the device, `responseConstraint`, `initialPrompts`, download and progress.
+  Covered by unit tests against an SDK stub only.
+- Live 429/403/timeout behaviour (unit tests only), live naive agent, live Gmail.
 
 ## Extension
 - Fixed manifest `key` (public key only) in `extension/manifest.key.json`.
